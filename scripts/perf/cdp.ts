@@ -46,17 +46,21 @@ export async function connect(port = 9222): Promise<Cdp> {
   const pending = new Map<number, (reply: Reply) => void>();
   const handlers = new Map<string, ((params: unknown) => void)[]>();
   socket.onmessage = (event) => {
-    const message = JSON.parse(String(event.data)) as Reply & {
+    const message = JSON.parse(String(event.data)) as Partial<Reply> & {
       method?: string;
       params?: unknown;
     };
-    if (message.method !== undefined) {
+    if (typeof message.method === "string") {
       for (const handler of handlers.get(message.method) ?? [])
         handler(message.params);
       return;
     }
-    pending.get(message.id)?.(message);
-    pending.delete(message.id);
+    if (typeof message.id !== "number") return;
+    const resolver = pending.get(message.id);
+    if (typeof resolver === "function") {
+      pending.delete(message.id);
+      resolver(message as Reply);
+    }
   };
 
   const send = (method: string, params: object = {}) => {
