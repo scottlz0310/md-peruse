@@ -24,7 +24,7 @@
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-opener": "^2.7.3",
-    "dompurify": "^3.5.0",
+    "dompurify": "^3.5.1",
     "github-slugger": "^2.0.0",
     "hast-util-from-html-isomorphic": "^2.0.0",
     "hast-util-heading-rank": "^3.0.0",
