@@ -21,7 +21,7 @@ tauri-build = { version = "2.8.0", features = [] }
 tauri = { version = "2.13.0", features = [] }
 tauri-plugin-opener = "2.7.3"
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 ts-rs = "12.0.1"
 # OSの表示言語の取得（design-decisions.md 10.5）、開いたhandleの最終パスの取得（7.1）、
 # パッケージの署名種別の取得（11.4）、Store向けカスタムイベントのWinRT活性化（13.5）に使う。
