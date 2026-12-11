@@ -64,6 +64,6 @@
     "lefthook": "^2.3.2",
     "rehype-stringify": "^10.0.1",
     "typescript": "^7.0.2",
-    "vite": "^8.4.1"
+    "vite": "^8.4.2"
   }
 }
