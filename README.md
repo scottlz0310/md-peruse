@@ -185,7 +185,7 @@ Windows以外の生成物（`src-tauri/icons/android`、`ios`、`icon.icns`）�
 | `Coverage` | `ubuntu-latest`  | Rustのlcovをダウンロードし、Codecovへアップロードする                                                                           |
 | `Licenses` | `ubuntu-latest`  | ライセンス一覧を生成し、条文を取得できないパッケージと、許容リストにないライセンスの依存がないことを検査する                    |
 
-`.github/workflows/package.yml`（`Package`）は必須CIに含めない。手動起動、リリースの流れ（`release.yml` が呼ぶ）、Bun と winapp CLI の Renovate 更新 PR で、`windows-latest` 上に x64 版のMSIXを生成し、WACKを実行して、MSIX、SHA-256、WACKの報告書を artifact（`md-peruse-msix-x64`）へ保存する。署名は開発用の自己署名で、Store配布には使えない。
+`.github/workflows/package.yml`（`Package`）は必須CIに含めない。手動起動のほか、リリースの流れ（`release.yml`）と、Bun か winapp CLI の版が変わる Pull Request（`ci.yml`）から呼び出し、`windows-latest` 上に x64 版のMSIXを生成し、WACKを実行して、MSIX、SHA-256、WACKの報告書を artifact（`md-peruse-msix-x64`）へ保存する。署名は開発用の自己署名で、Store配布には使えない。
 
 依存関係は `bun install --frozen-lockfile` で導入し、`bun.lock` と不整合があれば失敗させる。Rustのツールチェーンは `rust-toolchain.toml` の指定をrustupが解決する。
 
