@@ -1,7 +1,7 @@
 name: Package
 
 # x64 版の MSIX を生成し、WACK（Windows App Certification Kit）の結果とともに artifact へ保存する。
-# 必須CIには含めない（Store 提出前の検証用）。手動起動のほか、workflow_call で、リリース（release.yml）と、
+# 単独では必須CIに含めない（ci.yml の「MSIX ゲート」が、版の変わる PR でだけ成功を要求する）。手動起動のほか、workflow_call で、リリース（release.yml）と、
 # Bun か winapp CLI の版が変わる Pull Request（ci.yml）から呼ぶ。
 # ここで署名する証明書は、このジョブで作る開発用の自己署名であり、Store 配布には使えない。
 # Store へ出す提出物は Partner Center の署名に任せ、このジョブの MSIX は WACK と内容確認に使う。

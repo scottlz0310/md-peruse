@@ -178,14 +178,15 @@ Windows以外の生成物（`src-tauri/icons/android`、`ios`、`icon.icns`）�
 
 `.github/workflows/ci.yml` がPull Requestと `main` へのpushで動作する。
 
-| ジョブ     | ランナー         | 内容                                                                                                                            |
-| ---------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `Frontend` | `ubuntu-latest`  | `bun run check`、`bun run typecheck`、`bun run test:coverage`、`bun run build`、`bun run check:icons`、`bun run check:versions` |
-| `Rust`     | `windows-latest` | `cargo fmt --check`、`cargo clippy`、`cargo llvm-cov`（lcovをartifactへ保存）                                                   |
-| `Coverage` | `ubuntu-latest`  | Rustのlcovをダウンロードし、Codecovへアップロードする                                                                           |
-| `Licenses` | `ubuntu-latest`  | ライセンス一覧を生成し、条文を取得できないパッケージと、許容リストにないライセンスの依存がないことを検査する                    |
+| ジョブ        | ランナー         | 内容                                                                                                                            |
+| ------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `Frontend`    | `ubuntu-latest`  | `bun run check`、`bun run typecheck`、`bun run test:coverage`、`bun run build`、`bun run check:icons`、`bun run check:versions` |
+| `Rust`        | `windows-latest` | `cargo fmt --check`、`cargo clippy`、`cargo llvm-cov`（lcovをartifactへ保存）                                                   |
+| `Coverage`    | `ubuntu-latest`  | Rustのlcovをダウンロードし、Codecovへアップロードする                                                                           |
+| `Licenses`    | `ubuntu-latest`  | ライセンス一覧を生成し、条文を取得できないパッケージと、許容リストにないライセンスの依存がないことを検査する                    |
+| `MSIX ゲート` | `ubuntu-latest`  | Bun か winapp CLI の版が変わる Pull Request で、MSIX の生成と WACK の成功を要求する                                             |
 
-`.github/workflows/package.yml`（`Package`）は必須CIに含めない。手動起動のほか、リリースの流れ（`release.yml`）と、Bun か winapp CLI の版が変わる Pull Request（`ci.yml`）から呼び出し、`windows-latest` 上に x64 版のMSIXを生成し、WACKを実行して、MSIX、SHA-256、WACKの報告書を artifact（`md-peruse-msix-x64`）へ保存する。署名は開発用の自己署名で、Store配布には使えない。
+`.github/workflows/package.yml`（`Package`）は、版が変わる Pull Request を除き必須CIではない。手動起動のほか、リリースの流れ（`release.yml`）と、Bun か winapp CLI の版が変わる Pull Request（`ci.yml`）から呼び出し、`windows-latest` 上に x64 版のMSIXを生成し、WACKを実行して、MSIX、SHA-256、WACKの報告書を artifact（`md-peruse-msix-x64`）へ保存する。署名は開発用の自己署名で、Store配布には使えない。
 
 依存関係は `bun install --frozen-lockfile` で導入し、`bun.lock` と不整合があれば失敗させる。Rustのツールチェーンは `rust-toolchain.toml` の指定をrustupが解決する。
 
@@ -207,7 +208,7 @@ Windows以外の生成物（`src-tauri/icons/android`、`ios`、`icon.icns`）�
 - 作業中に見つけた、その Pull Request のスコープ外の事項は、その場で直さず Issue にする。
 - 設計上の未決事項を解決したら、結論を [design-decisions.md](./docs/design-decisions.md) へ記載する。
 - 変更内容に応じて `CHANGELOG.md` を更新する。利用者から見える変更は、Store 掲載データ（`docs/assets/store/listingData.csv` の `ReleaseNotes` と、必要なら `Description`）も同じPull Requestで更新する。リリースの流れが、このCSVの内容を、パッケージと一緒にStoreへ出すため、更新を忘れると、古い「新機能」の文が公開される（手順書 9.7）。
-- `main` は保護されており、直接pushできない。CIの `Frontend`、`Rust`、`Coverage`、`Licenses` を通過し、レビュースレッドをすべて解決したPull Requestのみマージできる。
+- `main` は保護されており、直接pushできない。CIの `Frontend`、`Rust`、`Coverage`、`Licenses`、`MSIX ゲート` を通過し、レビュースレッドをすべて解決したPull Requestのみマージできる。
 - 人が作成する変更は、CIの通過に加えてthread-owlのレビューとVerdictコメントを必須とする。マージ方式はsquashのみ。
 - Renovateによる定型依存更新は、CIの通過をもってゲートとし自動マージする（独立レビューは求めない）。範囲と根拠は [design-decisions.md](./docs/design-decisions.md) 4.12「レビューの適用範囲」を参照。
 

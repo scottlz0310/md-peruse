@@ -199,3 +199,25 @@ jobs:
     needs: changes
     if: needs.changes.outputs.package == 'true'
     uses: ./.github/workflows/package.yml
+
+  # ブランチ保護の必須チェック。package は判定の完了後に登録されるため、必須チェックがないと、
+  # 登録前の状態が「全チェック成功」に見えて、Global Automerge が取り込みうる。
+  msix-gate:
+    name: MSIX ゲート
+    needs: [changes, package]
+    # 依存の失敗で skip になると、必須チェックを通過したことになるため、必ず実行して結果を検査する。
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: 版が変わる場合は MSIX と WACK の成功を要求する
+        shell: bash
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          REQUIRED: ${{ needs.changes.outputs.package }}
+          PACKAGE: ${{ needs.package.result }}
+        run: |
+          echo "changes=$CHANGES required=$REQUIRED package=$PACKAGE"
+          case "$CHANGES/$REQUIRED/$PACKAGE" in
+            success/true/success | success/false/skipped) ;;
+            *) exit 1 ;;
+          esac

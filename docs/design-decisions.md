@@ -100,7 +100,7 @@ Read-onlyはユーザーのMarkdownと関連リソースを書き換えないこ
 
 Bunのバージョンは `.bun-version` で固定する。Renovateの `bun-version` マネージャが対象とするのは `.bun-version` であり、`package.json` の `packageManager` はBunの更新元にならない（CorepackがBunを扱わないため、共有プリセット `presets/languages/nodejs` も同じ理由で `.bun-version` の使用を求めている）。CIの `setup-bun` も `bun-version-file: .bun-version` で同じ値を読む。
 
-そのうえで、リポジトリローカルの `renovate.json` で `bun-version` を `Bun runtime` グループへ切り出す。共有プリセットにも同名のグループ定義があるが、`presets/options/schedule` のグループ化が後勝ちするため、ローカルで再指定しないとBun本体が他の依存と同じ更新Pull Requestへ混ざる（`renovate --platform=local --dry-run` で確認した）。理由は、Bunの更新が `bun install`、テスト、ビルド、MSIX生成のすべてに影響する一方、required status check（`Frontend` / `Rust` / `Coverage`）にはMSIX生成とWACKが含まれないためである。そこで、`.bun-version` か `package.json` の `@microsoft/winappcli` の版が変わるPull Requestでは、CI（`ci.yml`）が `Package` を呼び出してMSIXの生成とWACKを実行し、失敗した更新はGlobal Automergeが取り込まない（下記「レビューの適用範囲」）。Global Automergeは存在するチェックしか見ないため、ラベルを契機に別のワークフローを起動する方式は、起動しそこねた更新を通してしまう。差分で判定して同じCI実行に含め、判定に失敗した場合はCIを失敗させる。Global AutomergeにはRenovateの `automerge: false` が効かないため、この指定は使わない。この事情はmd-peruse固有（MSIXの同梱）のため、共有プリセットへは入れない。
+そのうえで、リポジトリローカルの `renovate.json` で `bun-version` を `Bun runtime` グループへ切り出す。共有プリセットにも同名のグループ定義があるが、`presets/options/schedule` のグループ化が後勝ちするため、ローカルで再指定しないとBun本体が他の依存と同じ更新Pull Requestへ混ざる（`renovate --platform=local --dry-run` で確認した）。理由は、Bunの更新が `bun install`、テスト、ビルド、MSIX生成のすべてに影響する一方、required status check（`Frontend` / `Rust` / `Coverage`）にはMSIX生成とWACKが含まれないためである。そこで、`.bun-version` か `package.json` の `@microsoft/winappcli` の版が変わるPull Requestでは、CI（`ci.yml`）が `Package` を呼び出してMSIXの生成とWACKを実行し、失敗した更新はGlobal Automergeが取り込まない（下記「レビューの適用範囲」）。Global Automergeは存在するチェックしか見ないため、ラベルを契機に別のワークフローを起動する方式は、起動しそこねた更新を通してしまう。差分で判定して同じCI実行に含め、判定に失敗した場合はCIを失敗させる。ただし呼び出すジョブのチェックは判定の完了後に登録されるため、判定と呼び出しの両方の結果を検査する `MSIX ゲート` ジョブをrequired status checkにする。版が変わる場合は `Package` の成功を、変わらない場合はskipだけを許可する。Global AutomergeにはRenovateの `automerge: false` が効かないため、この指定は使わない。この事情はmd-peruse固有（MSIXの同梱）のため、共有プリセットへは入れない。
 
 ### 4.5 パッケージングと配布: MSIX + Microsoft Store（winapp CLI）
 
@@ -170,7 +170,7 @@ Rustのeditionは2024を採用する。新規プロジェクトであり、既�
 
 | 判断 | 内容 | 理由 |
 | --- | --- | --- |
-| ジョブ分割 | `Frontend`、`Rust`、`Coverage`、`Licenses` の4ジョブ | 失敗箇所を切り分けやすく、required status checkとして個別に指定できる |
+| ジョブ分割 | `Frontend`、`Rust`、`Coverage`、`Licenses` と、MSIX検証の3ジョブ（判定、`Package`、`MSIX ゲート`。4.4） | 失敗箇所を切り分けやすく、required status checkとして個別に指定できる |
 | Frontendのランナー | `ubuntu-latest` | Biome、`tsc`、Viteのビルドはプラットフォームに依存せず、Windowsランナーより高速で安価 |
 | Rustのランナー | `windows-latest` | 対象プラットフォームがWindowsのみであり、Tauriのビルドが実際に成立することを検証する必要がある |
 | Rustツールチェーンの導入 | rustupによる `rust-toolchain.toml` の自動解決 | Actionでチャネルを別途指定すると、`rust-toolchain.toml` の固定と二重管理になる |
@@ -190,7 +190,7 @@ Rustのeditionは2024を採用する。新規プロジェクトであり、既�
 
 | 設定 | 値 | 理由 |
 | --- | --- | --- |
-| required status check | `Frontend`、`Rust`、`Coverage`、`Licenses` | CIを通過していない変更を `main` へ入れない。カバレッジのアップロード失敗と、ライセンス条文を取得できない依存の混入も検出する |
+| required status check | `Frontend`、`Rust`、`Coverage`、`Licenses`、`MSIX ゲート` | CIを通過していない変更を `main` へ入れない。カバレッジのアップロード失敗、ライセンス条文を取得できない依存の混入、版の更新によるMSIX生成とWACKの破壊も検出する |
 | `strict`（マージ前に最新化を要求） | 無効 | Renovateが複数のPull Requestを同時に開くため、有効にすると相互に古くなり続けてマージが進まない。CIは `main` へのpushでも実行するため、結合後の検証は担保される |
 | 必須の承認レビュー | 設定しない | GitHubでは自分のPull Requestを自分でapproveできず、thread-owlはformal reviewではなくVerdictコメントでレビュー結果を返すため、要求すると恒久的にマージ不能になる。レビューの担保は運用規約（thread-owlのVerdictコメントとreviewed-side cycle）で行う。適用範囲は下記「レビューの適用範囲」を参照する |
 | 会話の解決を必須 | 有効 | 未解決のレビュースレッドを残したままマージできないようにする |
@@ -204,7 +204,7 @@ Renovate自身は自動マージしない。共有プリセット `presets/defau
 
 #### レビューの適用範囲
 
-ブランチ保護が強制するのは `Frontend` / `Rust` / `Coverage` / `Licenses` の通過と会話の解決のみで、thread-owlのVerdictは required status check ではない。したがってRenovateの更新Pull Requestは、Verdictを待たずにCI通過だけで自動マージされる。これは意図した動作であり、レビューの必須範囲を次のとおり分ける。
+ブランチ保護が強制するのは `Frontend` / `Rust` / `Coverage` / `Licenses` / `MSIX ゲート` の通過と会話の解決のみで、thread-owlのVerdictは required status check ではない。したがってRenovateの更新Pull Requestは、Verdictを待たずにCI通過だけで自動マージされる。これは意図した動作であり、レビューの必須範囲を次のとおり分ける。
 
 | 対象 | ゲート |
 | --- | --- |
