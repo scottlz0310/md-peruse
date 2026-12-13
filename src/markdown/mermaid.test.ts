@@ -26,6 +26,18 @@ function pre(className: string[], text: string): Element {
   };
 }
 
+// Bun組み込みの `undici` には、jsdom 31.1.0以降が呼ぶ `interceptors.decompress` がない（oven-sh/bun#50422）。
+// このテストは通信しないので素通しで足りる。Bun側が対応すると下の検知テストが落ちるので、そのときにここから検知テストまでを消す。
+const { interceptors } = require("undici") as {
+  interceptors: Record<string, unknown>;
+};
+const needsDecompressStub = interceptors.decompress === undefined;
+interceptors.decompress ??= () => (dispatch: unknown) => dispatch;
+
+test("undiciの回避がまだ必要である（落ちたら回避を削除する）", () => {
+  expect(needsDecompressStub).toBe(true);
+});
+
 // DOMPurifyが対応するDOM実装で検証する。happy-domでは `svg` 要素ごと除去される。
 const jsdom = new JSDOM("<!DOCTYPE html>").window;
 const sanitizeMermaidSvg = createMermaidSanitizer(
