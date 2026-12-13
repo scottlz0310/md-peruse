@@ -119,7 +119,7 @@ MSIXは Tauri CLI ではなく winapp CLI で生成する。`tauri.conf.json` �
 
 winapp CLI は `package.json` の devDependencies（`@microsoft/winappcli`）に固定しており、`bun install` が導入する。npm パッケージは Windows 専用で、Linux や macOS では何も導入されない（エラーにもならない）。同梱の自己完結の実行ファイル（`node_modules/@microsoft/winappcli/bin/win-x64/winapp.exe`）を `scripts/build-msix.ps1` が直接呼ぶため、Node.js は要らない。WinGet での導入は不要である。
 
-`scripts/build-msix.ps1` は実行前に、`package.json` に固定した版と、実行ファイルの `--version` を照合し、一致しなければ失敗する。マニフェスト検証、PRI生成、署名の挙動がバージョンで変わり得るため、生成経路では常に同じバージョンを使う。版の更新は Renovate が行い（更新 PR では `Package` ワークフローが MSIX の生成と WACK を検証する）、手動でマージする。
+`scripts/build-msix.ps1` は実行前に、`package.json` に固定した版と、実行ファイルの `--version` を照合し、一致しなければ失敗する。マニフェスト検証、PRI生成、署名の挙動がバージョンで変わり得るため、生成経路では常に同じバージョンを使う。版の更新は Renovate が行い（更新 PR では `Package` ワークフローが MSIX の生成と WACK を検証し、失敗した更新は自動マージされない）。
 
 `scripts/build-msix.ps1` がx64のReleaseビルドからパッケージレイアウトを組み立て、MSIXを生成する。
 
@@ -185,7 +185,7 @@ Windows以外の生成物（`src-tauri/icons/android`、`ios`、`icon.icns`）�
 | `Coverage` | `ubuntu-latest`  | Rustのlcovをダウンロードし、Codecovへアップロードする                                                                           |
 | `Licenses` | `ubuntu-latest`  | ライセンス一覧を生成し、条文を取得できないパッケージと、許容リストにないライセンスの依存がないことを検査する                    |
 
-`.github/workflows/package.yml`（`Package`）は必須CIに含めない。手動起動とリリースの流れ（`release.yml` が呼ぶ）で `windows-latest` 上に x64 版のMSIXを生成し、WACKを実行して、MSIX、SHA-256、WACKの報告書を artifact（`md-peruse-msix-x64`）へ保存する。署名は開発用の自己署名で、Store配布には使えない。
+`.github/workflows/package.yml`（`Package`）は必須CIに含めない。手動起動、リリースの流れ（`release.yml` が呼ぶ）、Bun と winapp CLI の Renovate 更新 PR で、`windows-latest` 上に x64 版のMSIXを生成し、WACKを実行して、MSIX、SHA-256、WACKの報告書を artifact（`md-peruse-msix-x64`）へ保存する。署名は開発用の自己署名で、Store配布には使えない。
 
 依存関係は `bun install --frozen-lockfile` で導入し、`bun.lock` と不整合があれば失敗させる。Rustのツールチェーンは `rust-toolchain.toml` の指定をrustupが解決する。
 

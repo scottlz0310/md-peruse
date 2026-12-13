@@ -100,7 +100,7 @@ Read-onlyはユーザーのMarkdownと関連リソースを書き換えないこ
 
 Bunのバージョンは `.bun-version` で固定する。Renovateの `bun-version` マネージャが対象とするのは `.bun-version` であり、`package.json` の `packageManager` はBunの更新元にならない（CorepackがBunを扱わないため、共有プリセット `presets/languages/nodejs` も同じ理由で `.bun-version` の使用を求めている）。CIの `setup-bun` も `bun-version-file: .bun-version` で同じ値を読む。
 
-そのうえで、リポジトリローカルの `renovate.json` で `bun-version` を `Bun runtime` グループへ切り出し、`automerge` を無効化する。共有プリセットにも同名のグループ定義があるが、`presets/options/schedule` のグループ化が後勝ちするため、ローカルで再指定しないとBun本体が他の依存と同じ更新Pull Requestへ混ざる（`renovate --platform=local --dry-run` で確認した）。理由は、Bunの更新が `bun install`、テスト、ビルド、MSIX生成のすべてに影響する一方、required status check（`Frontend` / `Rust` / `Coverage`）にはMSIX生成とWACKが含まれず、自動マージのゲートでは破壊を検出できないためである。この打ち消しはmd-peruse固有の事情（MSIXの同梱）に基づくため共有プリセットへは入れず、MSIX生成とWACKをCIへ載せた時点（Phase 5）で削除を判断する。
+そのうえで、リポジトリローカルの `renovate.json` で `bun-version` を `Bun runtime` グループへ切り出し、`bun-runtime` ラベルを付ける。共有プリセットにも同名のグループ定義があるが、`presets/options/schedule` のグループ化が後勝ちするため、ローカルで再指定しないとBun本体が他の依存と同じ更新Pull Requestへ混ざる（`renovate --platform=local --dry-run` で確認した）。理由は、Bunの更新が `bun install`、テスト、ビルド、MSIX生成のすべてに影響する一方、required status check（`Frontend` / `Rust` / `Coverage`）にはMSIX生成とWACKが含まれないためである。そこで `Package` ワークフローは、`bun-runtime` ラベルの更新Pull RequestでもMSIXの生成とWACKを実行し、失敗した更新はGlobal Automergeが取り込まない（下記「レビューの適用範囲」）。Global Automergeはラベルで判定し、Renovateの `automerge: false` は効かないため、この指定は使わない。この事情はmd-peruse固有（MSIXの同梱）のため、共有プリセットへは入れない。
 
 ### 4.5 パッケージングと配布: MSIX + Microsoft Store（winapp CLI）
 
@@ -162,7 +162,7 @@ Phase 1のスケルトン配置時点で固定したバージョンを記録す�
 | Lefthook | 2.1.12 | `package.json` |
 | winapp CLI | `package.json` の devDependencies で固定 | npm `@microsoft/winappcli`（下記） |
 
-winapp CLIの導入経路は、当初のWinGet（`Microsoft.WinAppCli`）から、npmの `@microsoft/winappcli` へ変更した（Phase 5、2026-10-02）。依存ツールの更新をRenovateに任せ、壊れたらPull Requestで検出する運用に合わせるためである。WinGet版は、Renovateが追えるデータソースが無く、スクリプト内の版の固定が更新の対象外だった。npmパッケージは同じ版番号（0.6.1、0.7.0など）で公開され、`os` は `win32` に限られる。Linuxの `bun install` は何も導入せず、エラーにもならないため、ubuntuのジョブへ影響しない。パッケージは自己完結の実行ファイル（`bin/win-x64/winapp.exe`）を同梱し、Node.js経由のラッパー（`dist/cli.js`）は、この実行ファイルを呼ぶだけである。`scripts/build-msix.ps1` は実行ファイルを直接呼ぶため、MSIXの生成にNode.jsは不要という判断（13.2）は変わらない。固定は完全一致の版指定とし（現在の版は `package.json` が正本で、Renovateが更新する）、版の正本は `package.json` と `bun.lock` の1か所とする。更新のPull Requestは手動でマージし、`Package` ワークフローが、Renovateの更新Pull Request（作成者が `renovate[bot]`、同じリポジトリのブランチ、`winapp-cli` ラベル付き）に限って、MSIXの生成とWACKを検証する。ブランチ名は条件に使わない。`separateMinorPatch` により、更新の種類で接頭辞が変わる（`renovate/patch-...`、`renovate/minor-...`）ためである。`winapp-cli` ラベルは、Renovateのルール（`addLabels`）が付ける。Renovateは、Pull Requestを作成した後に、別のAPI呼び出しでラベルを付けるため、`opened` のイベントにはラベルがない。そこで `pull_request` の契機に `labeled` を加え（`types` を省くと `opened`、`synchronize`、`reopened` だけが起動する）、`opened` は外す。Renovateは、ラベルを1つずつ付けるため、`winapp-cli` ラベルの `labeled` が更新Pull Requestごとに必ず1回起動し、`opened` は、これと重複するか、条件を満たさないかのどちらかになる。最初の実際の更新Pull Request（#139）では、`opened` と `labeled` の両方が起動し、同じ検証が2回走った。`labeled` は、ほかのラベルの追加でも起動するため、ジョブの条件で `winapp-cli` ラベルの追加だけを対象にして、同じPull Requestの実行が重複しないようにする。`concurrency` の `cancel-in-progress` は、skipになる実行でも、実行中の検証を取り消すため使わない。
+winapp CLIの導入経路は、当初のWinGet（`Microsoft.WinAppCli`）から、npmの `@microsoft/winappcli` へ変更した（Phase 5、2026-10-02）。依存ツールの更新をRenovateに任せ、壊れたらPull Requestで検出する運用に合わせるためである。WinGet版は、Renovateが追えるデータソースが無く、スクリプト内の版の固定が更新の対象外だった。npmパッケージは同じ版番号（0.6.1、0.7.0など）で公開され、`os` は `win32` に限られる。Linuxの `bun install` は何も導入せず、エラーにもならないため、ubuntuのジョブへ影響しない。パッケージは自己完結の実行ファイル（`bin/win-x64/winapp.exe`）を同梱し、Node.js経由のラッパー（`dist/cli.js`）は、この実行ファイルを呼ぶだけである。`scripts/build-msix.ps1` は実行ファイルを直接呼ぶため、MSIXの生成にNode.jsは不要という判断（13.2）は変わらない。固定は完全一致の版指定とし（現在の版は `package.json` が正本で、Renovateが更新する）、版の正本は `package.json` と `bun.lock` の1か所とする。`Package` ワークフローが、Renovateの更新Pull Request（作成者が `renovate[bot]`、同じリポジトリのブランチ、`winapp-cli` ラベル付き。Bunの更新の `bun-runtime` も同じ扱い。4.4）でMSIXの生成とWACKを検証し、失敗した更新はGlobal Automergeが取り込まない。ブランチ名は条件に使わない。`separateMinorPatch` により、更新の種類で接頭辞が変わる（`renovate/patch-...`、`renovate/minor-...`）ためである。`winapp-cli` ラベルは、Renovateのルール（`addLabels`）が付ける。Renovateは、Pull Requestを作成した後に、別のAPI呼び出しでラベルを付けるため、`opened` のイベントにはラベルがない。そこで `pull_request` の契機に `labeled` を加え（`types` を省くと `opened`、`synchronize`、`reopened` だけが起動する）、`opened` は外す。Renovateは、ラベルを1つずつ付けるため、`winapp-cli` ラベルの `labeled` が更新Pull Requestごとに必ず1回起動し、`opened` は、これと重複するか、条件を満たさないかのどちらかになる。最初の実際の更新Pull Request（#139）では、`opened` と `labeled` の両方が起動し、同じ検証が2回走った。`labeled` は、ほかのラベルの追加でも起動するため、ジョブの条件で `winapp-cli` ラベルの追加だけを対象にして、同じPull Requestの実行が重複しないようにする。`concurrency` の `cancel-in-progress` は、skipになる実行でも、実行中の検証を取り消すため使わない。
 
 Rustのeditionは2024を採用する。新規プロジェクトであり、既存コードとの互換性制約がないため。MSRVは edition 2024 が要求する1.85とする。
 
@@ -200,7 +200,7 @@ Rustのeditionは2024を採用する。新規プロジェクトであり、既�
 
 マージ方式はsquashのみ許可する。merge commitとrebase mergeはリポジトリ設定で無効化する。
 
-required status checkが揃ったため、Renovateの `presets/options/automerge` を `extends` へ戻し、`renovate.json` に置いていたautomergeの打ち消し（`vulnerabilityAlerts.automerge` と `packageRules`）を削除する。presetは `platformAutomerge` と `automergeStrategy: squash` を使うため、リポジトリの「Allow auto-merge」を有効にする。
+Renovate自身は自動マージしない。共有プリセット `presets/default` が付ける `automerge-candidate` ラベルを見て、`renovate-config` の Global Automerge が、すべてのチェックが成功した更新Pull Requestをsquashマージする。required status checkではないチェックが失敗している場合も取り込まない。
 
 #### レビューの適用範囲
 
@@ -210,16 +210,14 @@ required status checkが揃ったため、Renovateの `presets/options/automerge
 | --- | --- |
 | 人が作成する変更（機能、修正、設計文書、CI設定） | CI通過に加えて、thread-owlのレビューとVerdictコメント（`READY_TO_MERGE`）を必須とする。マージは明示的な指示を受けてから行う |
 | Renovateによる定型依存更新 | CI通過をもってゲートとし、独立レビューは求めない |
-| Renovateによる Bun本体（`bun-version`）の更新 | 自動マージせず、MSIX生成とWACKの確認を経て手動でマージする（4.4） |
+| Renovateによる Bun本体（`bun-version`）と winapp CLI の更新 | CI通過に加えて、`Package` のMSIX生成とWACKの成功をゲートとする（4.4、4.10） |
 
 Renovateの更新を対象外とする根拠は次のとおり。
 
 - 変更内容がバージョン番号の差し替えとlockfileの更新に限られ、レビューで検出すべき設計上の判断を含まない。
 - 回帰の検出はCIが担う。Frontend（Biome、型検査、ビルド）とRust（`cargo fmt`、`clippy`、`cargo test`）の全検査を通過しなければマージされない。
-- automergeの範囲がpresetで限定されている。majorは対象外、patchとminorは0.x系を対象外とし、minorには `minimumReleaseAge: 3 days` を置く。
+- 自動マージの範囲がpresetで限定されている。majorは対象外で、`minimumReleaseAge: 3 days` を置く（lock file maintenanceを除く）。
 - 自動マージの方針は共有プリセット `github>scottlz0310/renovate-config` が定める組織横断の規約であり、本リポジトリだけで上書きしない。
-
-ただしdevDependenciesのminorとpatch、および `@types/**` は0.x系を含めて自動マージ対象となる。いずれも開発時のみ依存し配布物には含まれないため、この範囲は許容する。
 
 この区別は運用規約であり、ブランチ保護では強制されない。人が作成する変更を自動マージしてはならない。
 
