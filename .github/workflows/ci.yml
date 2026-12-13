@@ -164,3 +164,60 @@ jobs:
       # このジョブは条文を取得できないパッケージがあれば生成が失敗することを検査する。
       - name: ライセンス一覧を生成
         run: bun run generate:licenses
+
+  # Bun と winapp CLI の版は MSIX の生成に影響するため、版が変わる Pull Request では Package も実行する。
+  # ラベルではなく差分で判定し、同じ CI 実行に含める。Global Automerge は存在するチェックしか
+  # 見ないので、別の契機で起動すると、起動しそこねた更新がそのまま取り込まれる。
+  changes:
+    name: MSIX 検証の要否
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      package: ${{ steps.detect.outputs.package }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      # checkout はマージコミットを取得するため、HEAD^1 との差分が Pull Request の変更になる。
+      - id: detect
+        shell: bash
+        run: |
+          set -euo pipefail
+          winapp() { git show "$1:package.json" | jq -er '.devDependencies["@microsoft/winappcli"]'; }
+          changed=$(git diff --name-only HEAD^1 HEAD)
+          before=$(winapp HEAD^1)
+          after=$(winapp HEAD)
+          if grep -qxF .bun-version <<<"$changed" || [ "$before" != "$after" ]; then
+            package=true
+          else
+            package=false
+          fi
+          echo "package=$package" | tee -a "$GITHUB_OUTPUT"
+
+  package:
+    needs: changes
+    if: needs.changes.outputs.package == 'true'
+    uses: ./.github/workflows/package.yml
+
+  # ブランチ保護の必須チェック。package は判定の完了後に登録されるため、必須チェックがないと、
+  # 登録前の状態が「全チェック成功」に見えて、Global Automerge が取り込みうる。
+  msix-gate:
+    name: MSIX ゲート
+    needs: [changes, package]
+    # 依存の失敗で skip になると、必須チェックを通過したことになるため、必ず実行して結果を検査する。
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: 版が変わる場合は MSIX と WACK の成功を要求する
+        shell: bash
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          REQUIRED: ${{ needs.changes.outputs.package }}
+          PACKAGE: ${{ needs.package.result }}
+        run: |
+          echo "changes=$CHANGES required=$REQUIRED package=$PACKAGE"
+          case "$CHANGES/$REQUIRED/$PACKAGE" in
+            success/true/success | success/false/skipped) ;;
+            *) exit 1 ;;
+          esac
