@@ -11,8 +11,9 @@
   ],
   "packageRules": [
     {
-      "description": "Bun本体は他の依存と束ねない。.bun-version が変わる PR では CI が MSIX の生成と WACK を実行する（design-decisions.md 4.4）",
-      "matchManagers": ["bun-version"],
+      "description": "Bun本体は他の依存と束ねない。mise.toml が変わる PR では CI が MSIX の生成と WACK を実行する（design-decisions.md 4.4）",
+      "matchManagers": ["mise"],
+      "matchPackageNames": ["bun", "oven-sh/bun", "oven/bun"],
       "groupName": "Bun runtime"
     },
     {
