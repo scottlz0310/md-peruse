@@ -69,7 +69,8 @@ AI駆動開発で更新される設計書・仕様書・タスクリストの観
 
 | ツール                                                           | バージョン            | 用途                                                                     |
 | ---------------------------------------------------------------- | --------------------- | ------------------------------------------------------------------------ |
-| [Bun](https://bun.com/)                                          | 1.4.0                 | JavaScript依存関係の管理、Frontendのビルドとテスト                       |
+| [mise](https://mise.jdx.dev/)                                    | —                     | Bun の版を `mise.toml` で管理する（`mise install` で導入する）           |
+| [Bun](https://bun.com/)                                          | `mise.toml` で固定    | JavaScript依存関係の管理、Frontendのビルドとテスト                       |
 | [Rust](https://www.rust-lang.org/)                               | 1.98.0                | Tauri backendのビルド（`rust-toolchain.toml` で固定）                    |
 | [Tauri v2 の前提条件](https://v2.tauri.app/start/prerequisites/) | —                     | Visual Studio Build Tools、WebView2 Runtime                              |
 | winapp CLI                                                       | `package.json` で固定 | MSIXの生成と署名（npm `@microsoft/winappcli`。`bun install` が導入する） |
@@ -80,8 +81,11 @@ AI駆動開発で更新される設計書・仕様書・タスクリストの観
 ### セットアップ
 
 ```sh
+mise install
 bun install
 ```
+
+`mise install` はツールを導入するだけで、`PATH` には入れない。`mise activate` で有効化するか、コマンドに `mise exec --` を付ける（例: `mise exec -- bun run tauri dev`）。
 
 ### コマンド
 
