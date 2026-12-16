@@ -31,7 +31,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
         with:
@@ -49,9 +49,9 @@ jobs:
       # bun install が導入する（Windows でのみ）。版の照合は scripts/build-msix.ps1 が行う。
 
       # tauri build の beforeBuildCommand が、サードパーティライセンス一覧の生成（generate:licenses）に使う。
-      - uses: taiki-e/install-action@cargo-about
+      - uses: taiki-e/install-action@40d213321337d7b6959c23dd0018c3c0580f1a96 # cargo-about
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -110,7 +110,7 @@ jobs:
       # WACK が不合格でも、報告書を読めるよう保存する。
       - name: artifact へ保存
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: md-peruse-msix-x64
           path: |

@@ -45,7 +45,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: md-peruse-msix-x64
           path: artifact
@@ -72,7 +72,7 @@ jobs:
       # draft の Release は、push 権限のある資格情報でないと取得できない。ここでは読み取りだけを行う。
       contents: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: md-peruse-msix-x64
           path: expected
@@ -136,7 +136,7 @@ jobs:
       group: store-submit
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.draft.outputs.target_sha }}
 
@@ -144,7 +144,7 @@ jobs:
         with:
           version: 2026.12.8
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: md-peruse-msix-x64
           path: artifact
@@ -168,7 +168,7 @@ jobs:
       # 失敗しても保存する（store-submit.yml と同じ。呼び出しのトレースと、申請の JSON、PUT の本文と応答）。
       - name: 証跡を保存
         if: ${{ always() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: store-evidence-release-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/store-evidence

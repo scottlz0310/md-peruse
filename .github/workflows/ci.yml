@@ -21,7 +21,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
         with:
@@ -40,7 +40,7 @@ jobs:
         run: bun run test:coverage
 
       - name: カバレッジをアップロード
-        uses: codecov/codecov-action@v7
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
         with:
           use_oidc: true
           files: coverage/lcov.info
@@ -63,7 +63,7 @@ jobs:
     name: Rust
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
         with:
@@ -85,7 +85,7 @@ jobs:
       # キャッシュの保存は main に限定する。GitHub Actionsのキャッシュはブランチスコープであり、
       # PRブランチが保存したものは他ブランチから復元できないため、保存しても再利用されない。
       # main へのpushで更新したキャッシュを、すべてのPRが復元して利用する。
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -98,7 +98,7 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
         working-directory: src-tauri
 
-      - uses: taiki-e/install-action@cargo-llvm-cov
+      - uses: taiki-e/install-action@cca464275180a539ef6913994985122b9923f8a8 # cargo-llvm-cov
 
       # cargo llvm-cov はテスト実行とカバレッジ計測を兼ねるため、cargo test を置き換える。
       - name: テストとカバレッジ計測
@@ -114,7 +114,7 @@ jobs:
       # 非ASCIIを含む codecov.yml でデコードに失敗する。アップロードは Coverage ジョブ
       # （ubuntu）へ委ね、このジョブでは計測結果の受け渡しだけを行う。
       - name: カバレッジをartifactへ保存
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: rust-lcov
           path: src-tauri/lcov.info
@@ -129,14 +129,14 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: rust-lcov
 
       - name: カバレッジをアップロード
-        uses: codecov/codecov-action@v7
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
         with:
           use_oidc: true
           files: lcov.info
@@ -147,7 +147,7 @@ jobs:
     name: Licenses
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
         with:
@@ -158,7 +158,7 @@ jobs:
 
       # cargo-about は Cargo.lock とcrateのメタデータだけを読むため、
       # Windowsターゲットの一覧をLinuxランナー上で生成できる。
-      - uses: taiki-e/install-action@cargo-about
+      - uses: taiki-e/install-action@40d213321337d7b6959c23dd0018c3c0580f1a96 # cargo-about
 
       # 生成物はコミットせず、lockfileから都度導出する（design-decisions.md 11.3）。
       # このジョブは条文を取得できないパッケージがあれば生成が失敗することを検査する。
@@ -175,7 +175,7 @@ jobs:
     outputs:
       package: ${{ steps.detect.outputs.package }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 2
 
