@@ -139,9 +139,7 @@ export const DOCUMENT_LIMITS = {
 
 /** 書式なしで表示する理由。 */
 export type PlainDocumentReason =
-  | "tooLong"
-  | "tooLongBlock"
-  | "tooManyListItems";
+  "tooLong" | "tooLongBlock" | "tooManyListItems";
 
 /**
  * この文書を書式なしで表示するべきときの理由を返す。書式を付けて描画してよければ `null`。
