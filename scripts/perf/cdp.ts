@@ -158,8 +158,7 @@ export function timedAction(
 }
 
 export type Timing =
-  | { ok: true; layout: number; frame: number }
-  | { ok: false };
+  { ok: true; layout: number; frame: number } | { ok: false };
 
 /** ツリーの行（ファイル名またはフォルダー名が `name`）をクリックするソース。 */
 export const clickRow = (name: string) => `
