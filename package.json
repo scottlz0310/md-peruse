@@ -31,7 +31,7 @@
     "hast-util-to-jsx-runtime": "^2.3.7",
     "hast-util-to-string": "^3.0.1",
     "hast-util-to-text": "^4.0.5",
-    "highlight.js": "^11.12.0",
+    "highlight.js": "^11.13.0",
     "katex": "^0.19.1",
     "lowlight": "^3.3.0",
     "mermaid": "^12.4.1",
