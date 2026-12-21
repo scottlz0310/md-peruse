@@ -98,24 +98,16 @@ describe("selectMermaidDiagrams（数式）", () => {
 });
 
 describe("mermaidConfig", () => {
-  test("strictで、図の定義からHTMLラベルとテーマCSSを有効にさせない", () => {
+  test("strictで、図の定義から安全側の設定を上書きさせない", () => {
     const config = mermaidConfig("dark");
 
     expect(config.securityLevel).toBe("strict");
-    expect(config.htmlLabels).toBe(false);
-    expect(config.flowchart?.htmlLabels).toBe(false);
     expect(config.maxEdges).toBe(MERMAID_LIMITS.maxEdges);
     expect(config.theme).toBe("dark");
     // 構文エラーの図をMermaidが文書の末尾へ描画しないようにする。
     expect(config.suppressErrorRendering).toBe(true);
     expect(config.secure).toEqual(
-      expect.arrayContaining([
-        "securityLevel",
-        "htmlLabels",
-        "flowchart",
-        "themeCSS",
-        "maxEdges",
-      ]),
+      expect.arrayContaining(["securityLevel", "maxEdges"]),
     );
   });
 });

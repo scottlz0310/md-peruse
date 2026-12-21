@@ -1060,7 +1060,7 @@ highlight.js 11 は `tsx`、`jsx`、`toml`、`html` を単独の文法として�
 
 実装の正本は `src/markdown/mermaid.ts`（設定、sanitize、描画の順番待ち）と `src/preview/MermaidDiagram.tsx`（表示とテーマ）とする。Phase 4-2で次を実測し、決めた。
 
-- 図の定義（`%%{init}%%` とfront matterの `config`）から上書きさせない設定（`secure`）へ、既定の6項目に `htmlLabels`、`flowchart`、`themeCSS` を加える。加えないと、図の定義から `htmlLabels` を有効にして `foreignObject` を生成でき、`themeCSS` で任意のCSSを `style` 要素へ流し込めた（実測）。
+- 図の定義（`%%{init}%%` とfront matterの `config`）から上書きさせない設定（`secure`）は、既定の6項目とする。Mermaid 12では、加えないと図の定義から `htmlLabels` を有効にして `foreignObject` を生成でき、`themeCSS` で任意のCSSを `style` 要素へ流し込めたため、`htmlLabels`、`flowchart`、`themeCSS` も加えていた。Mermaid 13はこの2つの設定を廃止し（ラベルはSVGのテキストだけ、作者のスタイルシートは出力しない）、`%%{init}%%` とfront matterから `htmlLabels`、`flowchart.htmlLabels`、`themeCSS` を指定しても `foreignObject` も `style` 要素も出ないことを実測した（`securityLevel: "strict"`、Chromium）。このため3項目は外し、`htmlLabels` と `flowchart.htmlLabels` の明示的な `false` も設定から外した。
 - `suppressErrorRendering` を有効にする。既定では構文エラーの図をMermaidが文書の末尾へ描画した（実測）。理由は自前の要素で示す。
 - 生成SVGのsanitizeはDOMPurifyのSVGプロファイル（`svg`、`svgFilters`）に、`foreignObject` の禁止と `href` / `xlink:href` の禁止を加える。テーマの `style` 要素は残す（5.5の `style-src-elem`）。生成された `style` 要素のセレクタはすべて図のIDで始まり、図の外へ効くものはなかった（実測）。
 - `style` 属性は、SVGの表示属性として正当なプロパティで、値が色・長さ・数値の列か色の関数表記（`rgb()`、`hsl()` など）のものだけを属性へ移す（5.5）。`url(` を含む値は移さない。svg要素の `max-width`（px）は `width` 属性へ移し、表示幅への収まりはCSSの `max-width: 100%` で行う。

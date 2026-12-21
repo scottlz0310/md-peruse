@@ -39,9 +39,9 @@ export function selectMermaidDiagrams(tree: Root): Map<Element, MermaidTarget> {
 /**
  * 図の定義（`%%{init}%%` やfront matterの `config`）から上書きさせない設定。
  *
- * Mermaidの既定の6項目に、HTMLラベルとテーマCSSを加える。HTMLラベルは `foreignObject` を
- * 生み、`themeCSS` は任意のCSSを `style` 要素へ流し込むため、文書側から有効にさせない
- * （実測: 加えないとどちらも図の定義から有効にできた）。
+ * Mermaid 13は `htmlLabels`（`foreignObject` を生む）と `themeCSS`（任意のCSSを `style`
+ * 要素へ流し込む）を廃止した。図の定義から指定しても何も起きないことを実測したため、
+ * 守る対象に加えない（design-decisions.md 8.4）。
  */
 const SECURE_KEYS = [
   "secure",
@@ -50,9 +50,6 @@ const SECURE_KEYS = [
   "maxTextSize",
   "suppressErrorRendering",
   "maxEdges",
-  "htmlLabels",
-  "flowchart",
-  "themeCSS",
 ];
 
 /** Mermaidへ渡す設定。テーマ以外は固定する（8.4）。 */
@@ -60,8 +57,6 @@ export function mermaidConfig(theme: MermaidTheme): MermaidConfig {
   return {
     startOnLoad: false,
     securityLevel: "strict",
-    htmlLabels: false,
-    flowchart: { htmlLabels: false },
     maxEdges: MERMAID_LIMITS.maxEdges,
     maxTextSize: MERMAID_LIMITS.perDiagramBytes,
     // 既定ではMermaidが構文エラーの図を文書の末尾へ描画する（実測）。理由は自前で示す。
