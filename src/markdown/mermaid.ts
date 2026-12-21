@@ -39,9 +39,9 @@ export function selectMermaidDiagrams(tree: Root): Map<Element, MermaidTarget> {
 /**
  * 図の定義（`%%{init}%%` やfront matterの `config`）から上書きさせない設定。
  *
- * Mermaidの既定の6項目に、HTMLラベルとテーマCSSを加える。HTMLラベルは `foreignObject` を
- * 生み、`themeCSS` は任意のCSSを `style` 要素へ流し込むため、文書側から有効にさせない
- * （実測: 加えないとどちらも図の定義から有効にできた）。
+ * Mermaid 13は `htmlLabels`（`foreignObject` を生む）と `themeCSS`（任意のCSSを `style`
+ * 要素へ流し込む）を廃止した。図の定義から指定しても何も起きないことを実測したため、
+ * 守る対象に加えない（design-decisions.md 8.4）。
  */
 const SECURE_KEYS = [
   "secure",
@@ -50,9 +50,6 @@ const SECURE_KEYS = [
   "maxTextSize",
   "suppressErrorRendering",
   "maxEdges",
-  "htmlLabels",
-  "flowchart",
-  "themeCSS",
 ];
 
 /** Mermaidへ渡す設定。テーマ以外は固定する（8.4）。 */
@@ -60,8 +57,6 @@ export function mermaidConfig(theme: MermaidTheme): MermaidConfig {
   return {
     startOnLoad: false,
     securityLevel: "strict",
-    htmlLabels: false,
-    flowchart: { htmlLabels: false },
     maxEdges: MERMAID_LIMITS.maxEdges,
     maxTextSize: MERMAID_LIMITS.perDiagramBytes,
     // 既定ではMermaidが構文エラーの図を文書の末尾へ描画する（実測）。理由は自前で示す。
@@ -109,6 +104,45 @@ const PRESENTATION_VALUE =
 const MAX_WIDTH_PX = /^([0-9.]+)px$/;
 
 /**
+ * Mermaid 13がSVGのルートの `style` 属性へ出すCSSカスタムプロパティ（`--_mb` など）。
+ *
+ * 各要素は `fill="var(--_mb)"` のようにこれを参照する。`style` 属性は落とす（5.5）ため、
+ * 何もしないとすべて未定義になり、ノードと文字が黒、線が `none` になる。値を絞った上で、
+ * `style` 要素（CSPの `style-src-elem` で許可）へ移す。
+ */
+const CUSTOM_PROPERTY_NAME = /^--[a-zA-Z0-9_-]+$/;
+
+/**
+ * カスタムプロパティの値の書式。色、長さ、フォント名、`var()` と色の関数表記
+ * （`color(from ... calc(...))` を含む）だけを通す。宣言や規則を終わらせる文字
+ * （`;` `{` `}`）、タグ、エスケープ、コメントは含められない。
+ */
+const CUSTOM_PROPERTY_VALUE = /^[#a-zA-Z0-9.,%\s()*+/_"'-]+$/;
+const FORBIDDEN_IN_VALUE = /url\(|image-set\(|\/\*|\*\/|expression\(|@/i;
+
+function isBalanced(value: string): boolean {
+  let depth = 0;
+  for (const char of value) {
+    if (char === "(") depth += 1;
+    else if (char === ")" && --depth < 0) return false;
+  }
+  const count = (quote: string) => value.split(quote).length - 1;
+  return depth === 0 && count('"') % 2 === 0 && count("'") % 2 === 0;
+}
+
+function isSafeCustomProperty(name: string, value: string): boolean {
+  return (
+    CUSTOM_PROPERTY_NAME.test(name) &&
+    CUSTOM_PROPERTY_VALUE.test(value) &&
+    !FORBIDDEN_IN_VALUE.test(value) &&
+    isBalanced(value)
+  );
+}
+
+/** `style` 要素のセレクタに使える図のID。 */
+const SAFE_ELEMENT_ID = /^[a-zA-Z][a-zA-Z0-9_-]*$/;
+
+/**
  * Mermaidが生成したSVGをsanitizeする関数を作る（8.4）。
  *
  * DOMPurifyの利用箇所はここだけとする。本文用のschemaとは別に、SVGのプロファイルから
@@ -121,14 +155,27 @@ export function createMermaidSanitizer(
   root: WindowLike,
 ): (svg: string) => string {
   const purifier = createDOMPurify(root);
+  const customProperties = new WeakMap<object, string[]>();
   purifier.addHook("uponSanitizeAttribute", (node, data) => {
     if (data.attrName !== "style") return;
     data.keepAttr = false;
     for (const declaration of data.attrValue.split(";")) {
       const colon = declaration.indexOf(":");
       if (colon < 0) continue;
-      const property = declaration.slice(0, colon).trim().toLowerCase();
+      // カスタムプロパティは大文字小文字を区別するため、名前は小文字にしない。
+      const rawProperty = declaration.slice(0, colon).trim();
+      const property = rawProperty.toLowerCase();
       const value = declaration.slice(colon + 1).trim();
+      if (
+        property.startsWith("--") &&
+        node.nodeName.toLowerCase() === "svg" &&
+        isSafeCustomProperty(rawProperty, value)
+      ) {
+        const kept = customProperties.get(node) ?? [];
+        kept.push(`${rawProperty}:${value}`);
+        customProperties.set(node, kept);
+        continue;
+      }
       if (property === "max-width" && node.nodeName.toLowerCase() === "svg") {
         // 図を本来の幅より大きく引き伸ばさない。表示幅への収まりはCSSで行う。
         const width = MAX_WIDTH_PX.exec(value)?.[1];
@@ -142,6 +189,19 @@ export function createMermaidSanitizer(
         node.setAttribute(property, value);
       }
     }
+  });
+  purifier.addHook("afterSanitizeAttributes", (node) => {
+    const declarations = customProperties.get(node);
+    if (declarations === undefined) return;
+    customProperties.delete(node);
+    const id = node.getAttribute("id");
+    if (id === null || !SAFE_ELEMENT_ID.test(id)) return;
+    const style = node.ownerDocument.createElementNS(
+      "http://www.w3.org/2000/svg",
+      "style",
+    );
+    style.textContent = `#${id}{${declarations.join(";")}}`;
+    node.insertBefore(style, node.firstChild);
   });
   return (svg) =>
     purifier.sanitize(svg, {

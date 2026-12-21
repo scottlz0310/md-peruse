@@ -17,6 +17,11 @@
 
 - 共有 lint（`scottlz0310/.github` の `workflow-lint`）を、commit 時（lefthook）と CI に導入した。ワークフローの構文と意味を検査する。
 
+### Changed
+
+- Mermaid を 13 へ更新した。図のラベルは常に SVG のテキストで描画される。図の定義から `htmlLabels` や `themeCSS` を指定しても、`foreignObject` や `style` 要素は生成されない（実測）。
+- Mermaid 13 が SVG のルートの `style` 属性へ出す配色の CSS 変数を、検査した上で SVG 内の `style` 要素へ移し、図の色と線が出るようにした（`style` 属性を落とすだけだと、ノードと文字が黒、線が消えていた）。画面と印刷の両方で確認した。
+
 ### Security
 
 - 公開から 3 日未満の依存を新規に解決しないようにした。`bunfig.toml` に `minimumReleaseAge = 259200` を、`src-tauri/.cargo/config.toml` に `global-min-publish-age = "3 days"` を追加した（後者は Rust 1.100 以降で有効、それ未満では無視される）。lock file maintenance は Renovate の minimumReleaseAge を回避するための防御で、frozen install には影響しない。
