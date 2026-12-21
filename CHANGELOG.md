@@ -20,6 +20,7 @@
 ### Changed
 
 - Mermaid を 13 へ更新した。図のラベルは常に SVG のテキストで描画される。図の定義から `htmlLabels` や `themeCSS` を指定しても、`foreignObject` や `style` 要素は生成されない（実測）。
+- Mermaid 13 が SVG のルートの `style` 属性へ出す配色の CSS 変数を、検査した上で SVG 内の `style` 要素へ移し、図の色と線が出るようにした（`style` 属性を落とすだけだと、ノードと文字が黒、線が消えていた）。画面と印刷の両方で確認した。
 
 ### Security
 

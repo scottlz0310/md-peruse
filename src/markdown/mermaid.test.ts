@@ -1,6 +1,7 @@
 import { describe, expect, mock, test } from "bun:test";
 import type { Element, Root } from "hast";
 import { JSDOM } from "jsdom";
+import { needsDecompressStub } from "../../test/jsdom-undici";
 import { MERMAID_LIMITS } from "./limits";
 import {
   createMermaidRenderer,
@@ -25,14 +26,6 @@ function pre(className: string[], text: string): Element {
     ],
   };
 }
-
-// Bun組み込みの `undici` には、jsdom 31.1.0以降が呼ぶ `interceptors.decompress` がない（oven-sh/bun#50422）。
-// このテストは通信しないので素通しで足りる。Bun側が対応すると下の検知テストが落ちるので、そのときにここから検知テストまでを消す。
-const { interceptors } = require("undici") as {
-  interceptors: Record<string, unknown>;
-};
-const needsDecompressStub = interceptors.decompress === undefined;
-interceptors.decompress ??= () => (dispatch: unknown) => dispatch;
 
 test("undiciの回避がまだ必要である（落ちたら回避を削除する）", () => {
   expect(needsDecompressStub).toBe(true);
@@ -130,6 +123,93 @@ describe("sanitizeMermaidSvg", () => {
     );
     expect(svg.querySelector("rect")?.getAttribute("fill")).toBe("#ECECFF");
   });
+
+  // Mermaid 13.0.0が出力するSVGのルートの `style`（flowchart、実測）。要素は `var(--_mb)` のように参照する。
+  const MERMAID_13_ROOT_STYLE =
+    'max-width:370px;--_ff:var(--mermaid-fontFamily,Arimo, Arial, "Liberation Sans", Helvetica, sans-serif);--_mb:var(--mermaid-mainBkg,#f0f1fe);--_pb:var(--mermaid-primaryBorderColor,#6a6fdc);--_nt:var(--mermaid-nodeTextColor,color(from color(from var(--_mb) srgb-linear clamp(0,((0.2126*r + 0.7152*g + 0.0722*b) - 0.217316)*1e9,1) 0 0 / 1) srgb calc(1 + -0.878431*r) calc(1 + -0.866667*r) calc(1 + -0.74902*r)));--_ds:var(--mermaid-dropShadow,drop-shadow(4px 4px 0 rgb(0 0 0 / 0.06)))';
+
+  function mermaid13Svg(style: string, id = "mermaid-diagram-1"): string {
+    return `<svg id="${id}" viewBox="0 0 370 56" style="${style.replaceAll('"', "&quot;")}" font-family="var(--_ff)"><g class="nodes" fill="var(--_nt)"><g class="node"><rect width="152" height="40" fill="var(--_mb)" stroke="var(--_pb)" filter="var(--_ds)"/><text>Start</text></g></g></svg>`;
+  }
+
+  test("Mermaid 13のルートのCSSカスタムプロパティを、style要素へ移して参照を生かす", () => {
+    const svg = parse(sanitizeMermaidSvg(mermaid13Svg(MERMAID_13_ROOT_STYLE)));
+
+    expect(svg.querySelector("[style]")).toBeNull();
+    expect(svg.getAttribute("width")).toBe("370");
+    const styles = svg.querySelectorAll("style");
+    expect(styles).toHaveLength(1);
+    const css = styles[0]?.textContent ?? "";
+    expect(css.startsWith("#mermaid-diagram-1{")).toBe(true);
+    expect(css).toContain("--_mb:var(--mermaid-mainBkg,#f0f1fe)");
+    expect(css).toContain(
+      "--_nt:var(--mermaid-nodeTextColor,color(from color(from var(--_mb)",
+    );
+    expect(css).toContain(
+      "--_ds:var(--mermaid-dropShadow,drop-shadow(4px 4px 0 rgb(0 0 0 / 0.06)))",
+    );
+    expect(css).toContain('"Liberation Sans"');
+    // 参照する側の表示属性は、そのまま残る。
+    expect(svg.querySelector("rect")?.getAttribute("fill")).toBe("var(--_mb)");
+  });
+
+  test.each([
+    ["外部参照", "--_x:url(https://example.com/a.png)"],
+    ["規則を閉じて続ける", "--_x:red}#a{background:blue"],
+    ["コメント", "--_x:red/*"],
+    ["エスケープ", "--_x:\\75rl(x)"],
+    ["閉じない括弧", "--_x:var(--a"],
+    ["閉じない引用符", '--_x:"abc'],
+    ["タグ", "--_x:</style><script>"],
+    ["名前が不正", "--:red"],
+  ])("危険なCSSカスタムプロパティは移さない: %s", (_name, declaration) => {
+    const svg = parse(
+      sanitizeMermaidSvg(mermaid13Svg(`--_ok:#f0f1fe;${declaration}`)),
+    );
+
+    const css = svg.querySelector("style")?.textContent ?? "";
+    expect(css).toContain("--_ok:#f0f1fe");
+    expect(css).not.toContain("--_x");
+    expect(css).not.toContain("background");
+    expect(css).not.toContain("url(");
+    expect(css).not.toContain("<");
+  });
+
+  test("カスタムプロパティの後ろに続く宣言は、CSSの規則へ流し込まれない", () => {
+    const svg = parse(
+      sanitizeMermaidSvg(
+        mermaid13Svg("--_ok:#f0f1fe;background:blue;position:fixed"),
+      ),
+    );
+
+    const css = svg.querySelector("style")?.textContent ?? "";
+    expect(css).toBe("#mermaid-diagram-1{--_ok:#f0f1fe}");
+  });
+
+  test("ルートのsvg以外のCSSカスタムプロパティは移さない", () => {
+    const svg = parse(
+      sanitizeMermaidSvg(
+        '<svg id="mermaid-diagram-1"><rect style="--_mb:#fff;fill:#ECECFF"/></svg>',
+      ),
+    );
+
+    expect(svg.querySelector("style")).toBeNull();
+    expect(svg.querySelector("rect")?.getAttribute("fill")).toBe("#ECECFF");
+  });
+
+  test.each(["", "1abc", "a b", 'a"b'])(
+    "svgのIDがセレクタに使えない（%p）ときは、style要素を作らない",
+    (id) => {
+      const svg = parse(
+        sanitizeMermaidSvg(
+          `<svg id="${id.replaceAll('"', "&quot;")}" style="--_mb:#fff"></svg>`,
+        ),
+      );
+
+      expect(svg.querySelector("style")).toBeNull();
+      expect(svg.querySelector("[style]")).toBeNull();
+    },
+  );
 
   test.each(["hsl(80, 100%, 56.2745098039%)", "rgba(0, 0, 0, 0.5)"])(
     "色の関数表記 %s は表示属性へ移す",
