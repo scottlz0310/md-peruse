@@ -341,7 +341,7 @@ export class StoreClient {
     const startedAt = this.now();
     const response = await this.fetchFn(url, {
       decompress: false,
-      headers: { "Accept-Encoding": "gzip, deflate, br, zstd" },
+      headers: { "Accept-Encoding": STRICT_ACCEPT_ENCODING },
     });
     const correlation = correlationOf(response.headers);
     this.record(
@@ -361,13 +361,28 @@ export class StoreClient {
         { responseBody: text, correlation },
       );
     }
-    return readDecompressedText(response);
+    try {
+      return await readDecompressedText(response);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new Error(
+        `レポートのダウンロードの展開に失敗しました（${correlation || "相関 ID なし"}）: ${this.scrub(detail)}`,
+        { cause: error },
+      );
+    }
   }
 }
 
 /**
+ * `decompress: false` で厳密に展開するときに送る `Accept-Encoding`。
+ * HTTP 仕様上 `deflate` は zlib 形式だが、raw deflate を返す実装との不整合を避けるため要求には含めない。
+ */
+export const STRICT_ACCEPT_ENCODING = "gzip, br, zstd";
+
+/**
  * HTTP の `Content-Encoding` トークンから `DecompressionStream` の形式名への対応。
  * `identity` は無変換のため、ここには含めず呼び出し側で飛ばす。
+ * `deflate` は配信側が自発的に返した場合のみ RFC 9110 準拠の zlib 形式として厳密に展開する（raw deflate は非対応）。
  */
 const CONTENT_ENCODING_FORMATS = new Map<string, Bun.CompressionFormat>([
   ["gzip", "gzip"],
@@ -380,7 +395,9 @@ const CONTENT_ENCODING_FORMATS = new Map<string, Bun.CompressionFormat>([
 /**
  * `decompress: false` で受けた応答を、`Content-Encoding` に従って `DecompressionStream` で厳密に展開する。
  */
-async function readDecompressedText(response: Response): Promise<string> {
+export async function readDecompressedText(
+  response: Response,
+): Promise<string> {
   const header = response.headers.get("content-encoding");
   if (!header) return response.text();
 

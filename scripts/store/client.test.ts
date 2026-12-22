@@ -640,9 +640,7 @@ describe("レポートのダウンロード（downloadText）", () => {
     expect(text).toBe("Date,DailySessionCount\n2026-10-01,3\n");
     expect(calls).toHaveLength(1);
     expect(calls[0]?.decompress).toBe(false);
-    expect(calls[0]?.headers["Accept-Encoding"]).toBe(
-      "gzip, deflate, br, zstd",
-    );
+    expect(calls[0]?.headers["Accept-Encoding"]).toBe("gzip, br, zstd");
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain("GET レポートのダウンロード");
     expect(lines[0]).not.toContain("SUPER-SECRET-SIG");
@@ -694,21 +692,30 @@ describe("レポートのダウンロード（downloadText）", () => {
     expect(await client.downloadText(SAS)).toBe(SAMPLE_CSV);
   });
 
-  test("CRC が壊れた gzip 本文はエラーになる", async () => {
+  test("CRC が壊れた gzip 本文は、相関 ID と cause を付けたエラーになる", async () => {
     const corrupted = Buffer.from(gzipSync(SAMPLE_CSV));
     corrupted[corrupted.length - 5] =
       (corrupted[corrupted.length - 5] ?? 0) ^ 0xff;
     const { client } = setup(
       () =>
         new Response(toBody(corrupted), {
-          headers: { "Content-Encoding": "gzip" },
+          headers: {
+            "Content-Encoding": "gzip",
+            "x-ms-request-id": "blob-crc-1",
+          },
         }),
     );
 
-    await expect(client.downloadText(SAS)).rejects.toThrow();
+    const error = await client.downloadText(SAS).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    const message = (error as Error).message;
+    expect(message).toContain("レポートのダウンロードの展開に失敗しました");
+    expect(message).toContain("x-ms-request-id=blob-crc-1");
+    expect(message).not.toContain("SUPER-SECRET-SIG");
+    expect((error as Error).cause).toBeInstanceOf(Error);
   });
 
-  test("Content-Encoding が gzip で本文が空（null）の応答はエラーになる", async () => {
+  test("Content-Encoding が gzip で本文が空（null）の応答は、相関 ID なしの文脈つきエラーになる", async () => {
     const { client } = setup(
       () =>
         new Response(null, {
@@ -717,7 +724,13 @@ describe("レポートのダウンロード（downloadText）", () => {
         }),
     );
 
-    await expect(client.downloadText(SAS)).rejects.toThrow();
+    const error = await client.downloadText(SAS).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    const message = (error as Error).message;
+    expect(message).toContain("レポートのダウンロードの展開に失敗しました");
+    expect(message).toContain("相関 ID なし");
+    expect(message).toContain("unexpected end of file");
+    expect((error as Error).cause).toBeInstanceOf(Error);
   });
 
   test.each(["compress", "toString"])(
@@ -803,6 +816,7 @@ describe("レポートのダウンロード（downloadText）", () => {
           res.writeHead(200, {
             "Content-Encoding": encoding,
             "Content-Length": String(body.length),
+            "x-ms-request-id": `req-${encoding}`,
           });
           res.end(body);
         });
@@ -831,7 +845,14 @@ describe("レポートのダウンロード（downloadText）", () => {
             .downloadText(`${origin}/truncated?sig=SUPER-SECRET-SIG`)
             .catch((e: unknown) => e);
           expect(error).toBeInstanceOf(Error);
-          expect((error as Error).message).not.toContain("SUPER-SECRET-SIG");
+          const message = (error as Error).message;
+          expect(message).toContain(
+            "レポートのダウンロードの展開に失敗しました",
+          );
+          expect(message).toContain(`x-ms-request-id=req-${encoding}`);
+          expect(message).toContain("unexpected end of file");
+          expect(message).not.toContain("SUPER-SECRET-SIG");
+          expect((error as Error).cause).toBeInstanceOf(Error);
         } finally {
           server.closeAllConnections();
           await new Promise<void>((resolve) => server.close(() => resolve()));
