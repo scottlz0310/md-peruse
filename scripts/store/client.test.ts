@@ -1,4 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { createServer } from "node:http";
+import {
+  brotliCompressSync,
+  deflateSync,
+  gzipSync,
+  zstdCompressSync,
+} from "node:zlib";
 import {
   assertReadOnlyJob,
   type FetchLike,
@@ -15,6 +22,7 @@ interface Call {
   method: string;
   headers: Record<string, string>;
   body: unknown;
+  decompress: boolean | undefined;
 }
 
 const SECRET = "s3cr3t-value";
@@ -32,6 +40,7 @@ function setup(
       method: init?.method ?? "GET",
       headers: (init?.headers ?? {}) as Record<string, string>,
       body: init?.body,
+      decompress: init?.decompress,
     };
     calls.push(call);
     return handler(call);
@@ -606,5 +615,228 @@ describe("assertReadOnlyJob（承認のない読み取り専用のジョブの�
       expect(run).toThrow(
         "承認のない読み取り専用のジョブでは、mode=usage-schedule",
       );
+  });
+});
+
+describe("レポートのダウンロード（downloadText）", () => {
+  const SAS =
+    "https://blob.example/reports/daily.csv?sv=1&sig=SUPER-SECRET-SIG";
+  const SAMPLE_CSV =
+    "Date,PackageVersion,DailySessionCount\n" +
+    "2026-10-01,0.2.0,10\n".repeat(2_000);
+
+  const toBody = (buf: Uint8Array): Uint8Array<ArrayBuffer> =>
+    new Uint8Array(buf);
+
+  test("decompress: false と Accept-Encoding を渡して取得し、trace に署名つき URL を出さない", async () => {
+    const lines: string[] = [];
+    const { client, calls } = setup(
+      () => new Response("Date,DailySessionCount\n2026-10-01,3\n"),
+      { trace: (line) => lines.push(line) },
+    );
+
+    const text = await client.downloadText(SAS);
+
+    expect(text).toBe("Date,DailySessionCount\n2026-10-01,3\n");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.decompress).toBe(false);
+    expect(calls[0]?.headers["Accept-Encoding"]).toBe(
+      "gzip, deflate, br, zstd",
+    );
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain("GET レポートのダウンロード");
+    expect(lines[0]).not.toContain("SUPER-SECRET-SIG");
+    expect(lines[0]).not.toContain("blob.example");
+  });
+
+  test("Content-Encoding が identity の応答はそのままテキストとして返す", async () => {
+    const { client } = setup(
+      () =>
+        new Response("日本語,値\nテスト,42\n", {
+          headers: { "Content-Encoding": "identity" },
+        }),
+    );
+
+    expect(await client.downloadText(SAS)).toBe("日本語,値\nテスト,42\n");
+  });
+
+  test.each([
+    { header: "gzip", compress: (s: string) => gzipSync(s) },
+    { header: "x-gzip", compress: (s: string) => gzipSync(s) },
+    { header: "GZIP", compress: (s: string) => gzipSync(s) },
+    { header: "deflate", compress: (s: string) => deflateSync(s) },
+    { header: "br", compress: (s: string) => brotliCompressSync(s) },
+    { header: "zstd", compress: (s: string) => zstdCompressSync(s) },
+  ])(
+    "正常な $header 応答を元のテキストへ展開する",
+    async ({ header, compress }) => {
+      const original = `見出し,説明\n${SAMPLE_CSV}`;
+      const { client } = setup(
+        () =>
+          new Response(toBody(compress(original)), {
+            headers: { "Content-Encoding": header },
+          }),
+      );
+
+      expect(await client.downloadText(SAS)).toBe(original);
+    },
+  );
+
+  test("複数の Content-Encoding（gzip, br）を適用と逆順に展開する", async () => {
+    const doubleCompressed = brotliCompressSync(gzipSync(SAMPLE_CSV));
+    const { client } = setup(
+      () =>
+        new Response(toBody(doubleCompressed), {
+          headers: { "Content-Encoding": " gzip , br " },
+        }),
+    );
+
+    expect(await client.downloadText(SAS)).toBe(SAMPLE_CSV);
+  });
+
+  test("CRC が壊れた gzip 本文はエラーになる", async () => {
+    const corrupted = Buffer.from(gzipSync(SAMPLE_CSV));
+    corrupted[corrupted.length - 5] =
+      (corrupted[corrupted.length - 5] ?? 0) ^ 0xff;
+    const { client } = setup(
+      () =>
+        new Response(toBody(corrupted), {
+          headers: { "Content-Encoding": "gzip" },
+        }),
+    );
+
+    await expect(client.downloadText(SAS)).rejects.toThrow();
+  });
+
+  test("Content-Encoding が gzip で本文が空（null）の応答はエラーになる", async () => {
+    const { client } = setup(
+      () =>
+        new Response(null, {
+          status: 200,
+          headers: { "Content-Encoding": "gzip" },
+        }),
+    );
+
+    await expect(client.downloadText(SAS)).rejects.toThrow();
+  });
+
+  test.each(["compress", "toString"])(
+    "未対応の Content-Encoding（%s）は明示的にエラーにする",
+    async (encoding) => {
+      const { client } = setup(
+        () =>
+          new Response(new Uint8Array([1, 2, 3]), {
+            headers: { "Content-Encoding": encoding },
+          }),
+      );
+
+      await expect(client.downloadText(SAS)).rejects.toThrow(
+        `未対応の Content-Encoding です: ${encoding.toLowerCase()}`,
+      );
+    },
+  );
+
+  test("HTTP エラー応答が gzip 圧縮されていても、本文を展開して秘密値を取り除いた StoreApiError にする", async () => {
+    const errorXml =
+      "<Error><Message>sig=INLINE-SIG-99 expired</Message></Error>";
+    const { client } = setup(
+      () =>
+        new Response(toBody(gzipSync(errorXml)), {
+          status: 403,
+          headers: {
+            "Content-Encoding": "gzip",
+            "x-ms-request-id": "blob-err-1",
+          },
+        }),
+    );
+
+    const error = (await client
+      .downloadText(SAS)
+      .catch((e: unknown) => e)) as StoreApiError;
+    expect(error).toBeInstanceOf(StoreApiError);
+    expect(error.httpStatus).toBe(403);
+    expect(error.correlation).toBe("x-ms-request-id=blob-err-1");
+    expect(error.responseBody).toContain("expired");
+    expect(error.responseBody).not.toContain("INLINE-SIG-99");
+    expect(error.message).not.toContain("SUPER-SECRET-SIG");
+  });
+
+  test("HTTP エラー応答の圧縮本文が壊れていても、元の StoreApiError を落とさず伝える", async () => {
+    const truncated = gzipSync("server error details").subarray(0, 10);
+    const { client } = setup(
+      () =>
+        new Response(toBody(truncated), {
+          status: 502,
+          headers: {
+            "Content-Encoding": "gzip",
+            "x-ms-request-id": "blob-err-2",
+          },
+        }),
+    );
+
+    const error = (await client
+      .downloadText(SAS)
+      .catch((e: unknown) => e)) as StoreApiError;
+    expect(error).toBeInstanceOf(StoreApiError);
+    expect(error.httpStatus).toBe(502);
+    expect(error.correlation).toBe("x-ms-request-id=blob-err-2");
+    expect(error.responseBody).toBe("");
+  });
+
+  describe("実 HTTP 通信（Bun の fetch が途中で切れた圧縮本文を成功扱いにしないことの回帰）", () => {
+    test.each([
+      { encoding: "gzip", compress: (s: string) => gzipSync(s) },
+      { encoding: "deflate", compress: (s: string) => deflateSync(s) },
+      { encoding: "br", compress: (s: string) => brotliCompressSync(s) },
+      { encoding: "zstd", compress: (s: string) => zstdCompressSync(s) },
+    ])(
+      "$encoding: 完全な本文は展開でき、Content-Length 一致で途中で切れた本文はエラーになる",
+      async ({ encoding, compress }) => {
+        const full = compress(SAMPLE_CSV);
+        const truncated = full.subarray(0, Math.floor(full.length / 2));
+
+        // テスト環境の preload（happy-dom）が globalThis.fetch / Response を差し替えるため、
+        // node:http サーバーと Bun.fetch で本番と同じ Bun の HTTP 実装を直接検証する。
+        const server = createServer((req, res) => {
+          const path = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
+          const body = path === "/full" ? full : truncated;
+          res.writeHead(200, {
+            "Content-Encoding": encoding,
+            "Content-Length": String(body.length),
+          });
+          res.end(body);
+        });
+        await new Promise<void>((resolve) =>
+          server.listen(0, "127.0.0.1", resolve),
+        );
+        const { port } = server.address() as { port: number };
+        const origin = `http://127.0.0.1:${port}`;
+
+        try {
+          const client = new StoreClient({
+            fetch: (input, init) => Bun.fetch(input, init),
+            tenantId: "tenant-1",
+            clientId: "client-1",
+            clientSecret: SECRET,
+            appId: "9P35BW61FN4W",
+            readOnly: true,
+          });
+
+          const okText = await client.downloadText(
+            `${origin}/full?sig=SUPER-SECRET-SIG`,
+          );
+          expect(okText).toBe(SAMPLE_CSV);
+
+          const error = await client
+            .downloadText(`${origin}/truncated?sig=SUPER-SECRET-SIG`)
+            .catch((e: unknown) => e);
+          expect(error).toBeInstanceOf(Error);
+          expect((error as Error).message).not.toContain("SUPER-SECRET-SIG");
+        } finally {
+          server.closeAllConnections();
+          await new Promise<void>((resolve) => server.close(() => resolve()));
+        }
+      },
+    );
   });
 });
