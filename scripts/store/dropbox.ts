@@ -6,7 +6,11 @@
 // 認証は、refresh token からアクセス トークンを得る（アクセス トークンは短命）。
 // シークレット・トークンは、ログとエラーメッセージに出さない（`scrub`）。
 
-import type { FetchLike } from "./client";
+import {
+  type FetchLike,
+  readDecompressedText,
+  STRICT_ACCEPT_ENCODING,
+} from "./client";
 import { redactText } from "./redact";
 
 const TOKEN_URL = "https://api.dropbox.com/oauth2/token";
@@ -156,20 +160,38 @@ export class DropboxClient {
     };
   }
 
-  /** アプリのフォルダー内の `path`（`/usage-daily/` の下）のテキストを読む。ファイルが無ければ undefined。 */
+  /**
+   * アプリのフォルダー内の `path`（`/usage-daily/` の下）のテキストを読む。ファイルが無ければ undefined。
+   *
+   * Bun 1.5.0 以降の `fetch()` は、自動展開時に途中で切れた圧縮本文をエラーにせず部分的な展開結果で返す。
+   * 欠けた統合 CSV で上書きしないよう、`decompress: false` で受けて `DecompressionStream` で厳密に展開する。
+   */
   async download(path: string): Promise<string | undefined> {
     assertSafePath(path);
     const token = await this.accessToken();
     const response = await this.fetchFn(DOWNLOAD_URL, {
       method: "POST",
+      decompress: false,
       headers: {
         Authorization: `Bearer ${token}`,
         "Dropbox-API-Arg": JSON.stringify({ path }),
+        "Accept-Encoding": STRICT_ACCEPT_ENCODING,
       },
     });
     this.trace(`POST Dropbox files/download ${path} → HTTP ${response.status}`);
-    if (response.ok) return response.text();
-    const body = this.scrub((await response.text()).slice(0, 1000));
+    if (response.ok) {
+      try {
+        return await readDecompressedText(response);
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        throw new Error(
+          `Dropbox からの読み取りの展開に失敗しました: ${path}（${this.scrub(detail)}）`,
+          { cause: error },
+        );
+      }
+    }
+    const raw = await readDecompressedText(response).catch(() => "");
+    const body = this.scrub(raw.slice(0, 1000));
     // ファイルが無いときは、HTTP 409 と `path/not_found/...` で返る。それ以外は、握りつぶさず伝える。
     if (response.status === 409 && body.includes('"path/not_found/')) {
       return undefined;

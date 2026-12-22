@@ -15,7 +15,7 @@ import { redactText } from "./redact";
 
 export type FetchLike = (
   input: string,
-  init?: RequestInit,
+  init?: BunFetchRequestInit,
 ) => Promise<Response>;
 
 export interface StoreClientOptions {
@@ -333,10 +333,16 @@ export class StoreClient {
 
   /**
    * 署名つき URL（SAS）から、テキストを取得する。URL は署名を含むので、メッセージにも記録にも出さない。
+   *
+   * Bun 1.5.0 以降の `fetch()` は、自動展開時に途中で切れた圧縮本文をエラーにせず部分的な展開結果で返す。
+   * 欠けたレポートを成功扱いにしないよう、`decompress: false` で受けて `DecompressionStream` で厳密に展開する。
    */
   async downloadText(url: string): Promise<string> {
     const startedAt = this.now();
-    const response = await this.fetchFn(url);
+    const response = await this.fetchFn(url, {
+      decompress: false,
+      headers: { "Accept-Encoding": STRICT_ACCEPT_ENCODING },
+    });
     const correlation = correlationOf(response.headers);
     this.record(
       "GET レポートのダウンロード（署名つき URL は記録しない）",
@@ -345,15 +351,84 @@ export class StoreClient {
       correlation,
     );
     if (!response.ok) {
-      const text = this.scrub((await response.text()).slice(0, 1000));
+      // エラー応答の本文が圧縮されていても読めるように展開を試みる。
+      // 展開に失敗しても、元の HTTP エラーを隠さないよう空文字へ落とす。
+      const raw = await readDecompressedText(response).catch(() => "");
+      const text = this.scrub(raw.slice(0, 1000));
       throw new StoreApiError(
         `レポートのダウンロードに失敗しました（HTTP ${response.status}、${correlation || "相関 ID なし"}）${text}`,
         response.status,
         { responseBody: text, correlation },
       );
     }
-    return response.text();
+    try {
+      return await readDecompressedText(response);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new Error(
+        `レポートのダウンロードの展開に失敗しました（${correlation || "相関 ID なし"}）: ${this.scrub(detail)}`,
+        { cause: error },
+      );
+    }
   }
+}
+
+/**
+ * `decompress: false` で厳密に展開するときに送る `Accept-Encoding`。
+ * HTTP 仕様上 `deflate` は zlib 形式だが、raw deflate を返す実装との不整合を避けるため要求には含めない。
+ */
+export const STRICT_ACCEPT_ENCODING = "gzip, br, zstd";
+
+/**
+ * HTTP の `Content-Encoding` トークンから `DecompressionStream` の形式名への対応。
+ * `identity` は無変換のため、ここには含めず呼び出し側で飛ばす。
+ * `deflate` は配信側が自発的に返した場合のみ RFC 9110 準拠の zlib 形式として厳密に展開する（raw deflate は非対応）。
+ */
+const CONTENT_ENCODING_FORMATS = new Map<string, Bun.CompressionFormat>([
+  ["gzip", "gzip"],
+  ["x-gzip", "gzip"],
+  ["deflate", "deflate"],
+  ["br", "brotli"],
+  ["zstd", "zstd"],
+]);
+
+/**
+ * `decompress: false` で受けた応答を、`Content-Encoding` に従って `DecompressionStream` で厳密に展開する。
+ */
+export async function readDecompressedText(
+  response: Response,
+): Promise<string> {
+  const header = response.headers.get("content-encoding");
+  if (!header) return response.text();
+
+  const encodings = header
+    .split(",")
+    .map((token) => token.trim().toLowerCase())
+    .filter((token) => token !== "" && token !== "identity");
+  if (encodings.length === 0) return response.text();
+
+  const formats = encodings.map((encoding) => {
+    const format = CONTENT_ENCODING_FORMATS.get(encoding);
+    if (!format) {
+      throw new Error(`未対応の Content-Encoding です: ${encoding}`);
+    }
+    return format;
+  });
+
+  let stream: ReadableStream<Uint8Array<ArrayBuffer>> =
+    response.body ??
+    new ReadableStream<Uint8Array<ArrayBuffer>>({
+      start(controller) {
+        controller.close();
+      },
+    });
+  // Content-Encoding は適用順に左から並ぶため、展開は逆順に適用する。
+  for (const format of [...formats].reverse()) {
+    stream = stream.pipeThrough(
+      new DecompressionStream(format as CompressionFormat),
+    );
+  }
+  return new Response(stream).text();
 }
 
 /** 状態の 1 回の読み取り。取り込みの経過（タイムライン）として、証跡に残す。 */

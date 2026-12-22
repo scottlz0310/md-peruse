@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { createServer } from "node:http";
+import { gzipSync } from "node:zlib";
 import type { FetchLike } from "./client";
 import { DropboxApiError, DropboxClient, describeSecretShape } from "./dropbox";
 
@@ -9,7 +11,7 @@ const ACCESS = "access-token-wxyz";
 
 interface Call {
   url: string;
-  init?: RequestInit;
+  init?: BunFetchRequestInit;
 }
 
 function setup(
@@ -185,10 +187,113 @@ describe("DropboxClient.download", () => {
       "https://content.dropboxapi.com/2/files/download",
     ]);
     const headers = (calls[1]?.init?.headers ?? {}) as Record<string, string>;
+    expect(calls[1]?.init?.decompress).toBe(false);
+    expect(headers["Accept-Encoding"]).toBe("gzip, br, zstd");
     expect(headers.Authorization).toBe(`Bearer ${ACCESS}`);
     expect(JSON.parse(headers["Dropbox-API-Arg"] as string)).toEqual({
       path: "/usage-daily/merged.csv",
     });
+  });
+
+  test("gzip 圧縮されたファイル本文を展開して返す", async () => {
+    const original = "Date,DailySessionCount\r\n2026-10-01,12\r\n";
+    const { client } = setup({
+      download: () =>
+        new Response(new Uint8Array(gzipSync(original)), {
+          headers: { "Content-Encoding": "gzip" },
+        }),
+    });
+
+    expect(await client.download("/usage-daily/merged.csv")).toBe(original);
+  });
+
+  test("ファイルが無い（HTTP 409 と path/not_found）ときは、gzip 圧縮されていても undefined を返す", async () => {
+    const body = JSON.stringify({
+      error_summary: "path/not_found/.",
+      error: { ".tag": "path", path: { ".tag": "not_found" } },
+    });
+    const { client } = setup({
+      download: () =>
+        new Response(new Uint8Array(gzipSync(body)), {
+          status: 409,
+          headers: { "Content-Encoding": "gzip" },
+        }),
+    });
+    expect(await client.download("/usage-daily/merged.csv")).toBeUndefined();
+  });
+
+  test("エラー応答の圧縮本文が壊れていても、元の DropboxApiError を落とさず伝える", async () => {
+    const truncated = gzipSync("server error").subarray(0, 8);
+    const { client } = setup({
+      download: () =>
+        new Response(new Uint8Array(truncated), {
+          status: 502,
+          headers: { "Content-Encoding": "gzip" },
+        }),
+    });
+    const error = await client
+      .download("/usage-daily/merged.csv")
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(DropboxApiError);
+    expect((error as DropboxApiError).httpStatus).toBe(502);
+    expect((error as Error).message).toContain("/usage-daily/merged.csv");
+  });
+
+  test("実 HTTP 通信: Content-Length 一致で途中で切れた gzip 本文は成功扱いにせず、文脈つきエラーになる", async () => {
+    const sample =
+      "Date,PackageVersion,DailySessionCount\r\n" +
+      "2026-10-01,0.2.0,10\r\n".repeat(2_000);
+    const full = gzipSync(sample);
+    const truncated = full.subarray(0, Math.floor(full.length / 2));
+    let serveTruncated = false;
+
+    const server = createServer((_req, res) => {
+      const body = serveTruncated ? truncated : full;
+      res.writeHead(200, {
+        "Content-Encoding": "gzip",
+        "Content-Length": String(body.length),
+      });
+      res.end(body);
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
+    const { port } = server.address() as { port: number };
+    const localUrl = `http://127.0.0.1:${port}/download`;
+
+    try {
+      const client = new DropboxClient({
+        fetch: (input, init) => {
+          if (input === "https://api.dropbox.com/oauth2/token") {
+            return Promise.resolve(
+              new Response(JSON.stringify({ access_token: ACCESS })),
+            );
+          }
+          return Bun.fetch(localUrl, init);
+        },
+        appKey: APP_KEY,
+        appSecret: APP_SECRET,
+        refreshToken: REFRESH,
+      });
+
+      expect(await client.download("/usage-daily/merged.csv")).toBe(sample);
+
+      serveTruncated = true;
+      const error = await client
+        .download("/usage-daily/merged.csv")
+        .catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(Error);
+      const message = (error as Error).message;
+      expect(message).toContain(
+        "Dropbox からの読み取りの展開に失敗しました: /usage-daily/merged.csv",
+      );
+      expect(message).toContain("unexpected end of file");
+      expect(message).not.toContain(ACCESS);
+      expect((error as Error).cause).toBeInstanceOf(Error);
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 
   test("ファイルが無い（HTTP 409 と path/not_found）ときは、undefined を返す", async () => {
