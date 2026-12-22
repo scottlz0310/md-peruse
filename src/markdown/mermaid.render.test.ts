@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { JSDOM } from "jsdom";
-import "../../test/jsdom-undici";
 import type { MermaidTheme } from "./mermaid";
 import { createMermaidSanitizer, mermaidConfig } from "./mermaid";
 

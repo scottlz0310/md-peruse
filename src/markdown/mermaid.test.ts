@@ -1,7 +1,6 @@
 import { describe, expect, mock, test } from "bun:test";
 import type { Element, Root } from "hast";
 import { JSDOM } from "jsdom";
-import { needsDecompressStub } from "../../test/jsdom-undici";
 import { MERMAID_LIMITS } from "./limits";
 import {
   createMermaidRenderer,
@@ -26,10 +25,6 @@ function pre(className: string[], text: string): Element {
     ],
   };
 }
-
-test("undiciの回避がまだ必要である（落ちたら回避を削除する）", () => {
-  expect(needsDecompressStub).toBe(true);
-});
 
 // DOMPurifyが対応するDOM実装で検証する。happy-domでは `svg` 要素ごと除去される。
 const jsdom = new JSDOM("<!DOCTYPE html>").window;
