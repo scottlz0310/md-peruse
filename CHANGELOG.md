@@ -13,6 +13,8 @@
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-23
+
 ### Fixed
 
 - プレビュー本文に基本のスタイルがなく、表の罫線などが出なかったのを直した。表、引用、コードブロック、インラインコード、タスクリスト、見出し、水平線、リンクを、GitHubに近い表示にした（[#381](https://github.com/scottlz0310/md-peruse/issues/381)）
@@ -490,7 +492,8 @@
   - 検索欄に入力中でも、メニューのショートカットはメニューの操作になる
 - WebView2のブラウザー向けショートカットを無効にした。`Ctrl+R` でアプリの画面全体が読み直される、`Ctrl+P` で印刷が、`F12` で開発者ツールが、本文がないときの `Ctrl+F` で標準の検索バーが開く、といった製品にない操作が起きなくなった（[design-decisions.md](./docs/design-decisions.md) 10.1）
 
-[Unreleased]: https://github.com/scottlz0310/md-peruse/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/scottlz0310/md-peruse/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/scottlz0310/md-peruse/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/scottlz0310/md-peruse/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/scottlz0310/md-peruse/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/scottlz0310/md-peruse/compare/v0.2.0...v0.2.1
