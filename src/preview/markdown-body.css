@@ -1,0 +1,109 @@
+/*
+ * 本文の基本スタイル（design-decisions.md 10.8）。GitHubの表示を基準にする。
+ *
+ * `App.css` より前に読み込む。印刷の上書き（10.7）は `App.css` の `@media print` に置き、
+ * 同じ詳細度の後の規則として勝たせる。このため、ここのセレクタの詳細度は上げない
+ * （除外の条件は `:where()` で書く）。
+ */
+
+/*
+ * 脚注の隠し見出し（`position: absolute`）の基準にする。基準がないと、画面より下にある見出しが
+ * ウィンドウ全体を伸ばし、2本目のスクロールバーが出る。
+ */
+.markdown-body {
+  position: relative;
+}
+
+.markdown-body a {
+  color: var(--color-accent);
+}
+
+.markdown-body :is(h1, h2) {
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.markdown-body h5 {
+  font-size: 0.875em;
+}
+
+.markdown-body h6 {
+  color: var(--color-fg-muted);
+  font-size: 0.85em;
+}
+
+.markdown-body blockquote {
+  margin: 0 0 1rem;
+  padding: 0 1em;
+  border-left: 0.25em solid var(--color-border);
+  color: var(--color-fg-muted);
+}
+
+/* 背景色ではなく枠線で描く。`forced-colors` と印刷で、背景色は失われる。 */
+.markdown-body hr {
+  margin: 1.5rem 0;
+  border: 0;
+  border-top: 0.25em solid var(--color-border);
+}
+
+.markdown-body :is(code, pre) {
+  font-family: "Cascadia Mono", Consolas, monospace;
+}
+
+.markdown-body :not(pre) > code {
+  padding: 0.2em 0.4em;
+  border-radius: 6px;
+  background-color: var(--color-subtle-bg);
+  font-size: 85%;
+}
+
+/* 書式なし表示（8.7）の `pre` は、コードブロックではないため除く。 */
+.markdown-body pre:where(:not(.plain-source)) {
+  overflow-x: auto;
+  padding: 1rem;
+  border-radius: 6px;
+  background-color: var(--color-subtle-bg);
+  font-size: 85%;
+  line-height: 1.45;
+}
+
+.markdown-body pre > code {
+  font-size: 1em;
+}
+
+/* 幅の広い表は、本文全体ではなく表の中で横スクロールする。 */
+.markdown-body table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+/* `text-align` は指定しない。指定すると、桁揃えの `align` 属性より優先される（8.2）。 */
+.markdown-body :is(th, td) {
+  padding: 0.375rem 0.8125rem;
+  border: 1px solid var(--color-border);
+}
+
+.markdown-body tbody tr:nth-child(even) {
+  background-color: var(--color-subtle-bg);
+}
+
+/* 番号付きリストのタスクは、番号を残す。 */
+.markdown-body ul > li.task-list-item {
+  list-style: none;
+}
+
+.markdown-body ul > li.task-list-item input {
+  margin: 0 0.35em 0.2em -1.4em;
+  vertical-align: middle;
+}
+
+/* 背景色が置き換わるため、コードの範囲は枠線で示す。 */
+@media (forced-colors: active) {
+  .markdown-body :not(pre) > code,
+  .markdown-body pre:where(:not(.plain-source)) {
+    border: 1px solid CanvasText;
+  }
+}

@@ -48,14 +48,14 @@ body {
  */
 :root {
   --color-border: #d1d9e0;
-  --color-sidebar-bg: #f6f8fa;
+  --color-subtle-bg: #f6f8fa;
   --color-accent: #0969da;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --color-border: #3d444d;
-    --color-sidebar-bg: #151b23;
+    --color-subtle-bg: #151b23;
     --color-accent: #4493f8;
   }
 }
@@ -73,7 +73,7 @@ body {
 .sidebar {
   overflow: auto;
   padding: 0.75rem;
-  background-color: var(--color-sidebar-bg);
+  background-color: var(--color-subtle-bg);
 }
 
 .sidebar h1 {
@@ -138,7 +138,7 @@ body {
   overflow-x: auto;
   scrollbar-width: thin;
   border-bottom: 1px solid var(--color-border);
-  background-color: var(--color-sidebar-bg);
+  background-color: var(--color-subtle-bg);
 }
 
 .tab {
@@ -791,6 +791,8 @@ body {
     --color-fg: #000000;
     --color-fg-muted: #3d444d;
     --color-border: #8c959f;
+    --color-subtle-bg: #f6f8fa;
+    --color-accent: #0969da;
     --hl-comment: #59636e;
     --hl-keyword: #cf222e;
     --hl-string: #0a3069;
@@ -868,8 +870,17 @@ body {
     overflow: visible;
   }
 
+  /* 背景は印刷されないため、コードブロックの範囲は枠線で示す。 */
+  .markdown-body pre:where(:not(.plain-source)) {
+    border: 1px solid var(--color-border);
+  }
+
+  /* 画面の横スクロール用の指定を戻し、用紙の幅に収めて見出し行を繰り返せるようにする。 */
   .markdown-body table {
+    display: table;
+    width: auto;
     max-width: 100%;
+    overflow: visible;
     table-layout: auto;
   }
 
