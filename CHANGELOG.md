@@ -13,6 +13,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- プレビュー本文に基本のスタイルがなく、表の罫線などが出なかったのを直した。表、引用、コードブロック、インラインコード、タスクリスト、見出し、水平線、リンクを、GitHubに近い表示にした（[#381](https://github.com/scottlz0310/md-peruse/issues/381)）
+- 脚注のある長い文書で、ウィンドウ全体に2本目の縦スクロールバーが出るのを直した
+
 ### Added
 
 - 共有 lint（`scottlz0310/.github` の `workflow-lint`）を、commit 時（lefthook）と CI に導入した。ワークフローの構文と意味を検査する。
