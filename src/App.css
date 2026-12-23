@@ -888,6 +888,14 @@ body {
     overflow-wrap: anywhere;
   }
 
+  /*
+   * 列の多い表は、セルの左右の余白の合計だけで用紙幅を超え、本文全体が縮小されたり、右の列が
+   * 欠けたりする。9列以上の表は、余白をブラウザーの既定と同じ1pxにする。
+   */
+  .markdown-body table:has(tr > :nth-child(9)) :is(th, td) {
+    padding-inline: 1px;
+  }
+
   .markdown-body thead {
     display: table-header-group;
   }
