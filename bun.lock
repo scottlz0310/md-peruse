@@ -33,7 +33,7 @@
       "devDependencies": {
         "@biomejs/biome": "^2.6.11",
         "@happy-dom/global-registrator": "^21.0.4",
-        "@microsoft/winappcli": "0.8.0",
+        "@microsoft/winappcli": "0.9.0",
         "@tauri-apps/cli": "^2.13.1",
         "@testing-library/dom": "^10.4.2",
         "@testing-library/react": "^16.3.3",
@@ -158,7 +158,7 @@
 
     "@mermaid-js/shared": ["@mermaid-js/shared@13.0.0", "", { "peerDependencies": { "@mermaid-js/core": "13.0.0" } }, "sha512-6joIC1KFJ4v2GaAFG72ypXk5Ja5oH/HwN51gY7H28+gCb7ZRg91Z7cPDrW0e8QTSsOjXIEMkzDw4vtg1mNm8CQ=="],
 
-    "@microsoft/winappcli": ["@microsoft/winappcli@0.8.0", "", { "os": "win32", "hasInstallScript": true, "bin": { "winapp": "dist/cli.js" } }, "sha512-itOAuyhzWuvZcy/4EJjYhyT/vcj4QLjGDN6fQ0eFTkknDmkbcWf2VRoa7KJtQUZkgS98TBNvgxy4nsxnsNHaDg=="],
+    "@microsoft/winappcli": ["@microsoft/winappcli@0.9.0", "", { "os": "win32", "hasInstallScript": true, "bin": { "winapp": "dist/cli.js" } }, "sha512-bybwB7lcveU3i1z1KPa2dPQ1e9Uc6MU3/uq+rPr2zAMws2+yHNfglxh0s62XIGI7jtMzQnJwVU/10aFK/ex8lw=="],
 
     "@oxc-project/types": ["@oxc-project/types@0.163.0", "", {}, "sha512-qhrnX/CaAe5hmDfzReWpZifJ7hJ7hfR4ChsDF355GjyoQAJjB2wXy5aFvJqpNCu1sEevUO45REl7JgtF1X+y8w=="],
 
