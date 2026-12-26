@@ -47,6 +47,11 @@
     "unist-util-visit": "^5.2.0",
     "unist-util-visit-parents": "^6.1.0"
   },
+  "overrides": {
+    "micromark-extension-math": {
+      "katex": "$katex"
+    }
+  },
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",
     "@happy-dom/global-registrator": "^21.0.4",
