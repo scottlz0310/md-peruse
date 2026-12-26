@@ -145,7 +145,6 @@ Phase 1のスケルトン配置時点で固定したバージョンを記録す�
 | --- | --- | --- |
 | Rust toolchain | 1.98.0 | `rust-toolchain.toml` |
 | Rust edition | 2024 | `src-tauri/Cargo.toml` |
-| Rust MSRV | 1.85 | `src-tauri/Cargo.toml` の `rust-version` |
 | Bun | 1.4.0 | `mise.toml` |
 | tauri | 2.11.5 | `src-tauri/Cargo.toml` |
 | tauri-build | 2.6.3 | `src-tauri/Cargo.toml` |
@@ -164,7 +163,7 @@ Phase 1のスケルトン配置時点で固定したバージョンを記録す�
 
 winapp CLIの導入経路は、当初のWinGet（`Microsoft.WinAppCli`）から、npmの `@microsoft/winappcli` へ変更した（Phase 5、2026-10-02）。依存ツールの更新をRenovateに任せ、壊れたらPull Requestで検出する運用に合わせるためである。WinGet版は、Renovateが追えるデータソースが無く、スクリプト内の版の固定が更新の対象外だった。npmパッケージは同じ版番号（0.6.1、0.7.0など）で公開され、`os` は `win32` に限られる。Linuxの `bun install` は何も導入せず、エラーにもならないため、ubuntuのジョブへ影響しない。パッケージは自己完結の実行ファイル（`bin/win-x64/winapp.exe`）を同梱し、Node.js経由のラッパー（`dist/cli.js`）は、この実行ファイルを呼ぶだけである。`scripts/build-msix.ps1` は実行ファイルを直接呼ぶため、MSIXの生成にNode.jsは不要という判断（13.2）は変わらない。固定は完全一致の版指定とし（現在の版は `package.json` が正本で、Renovateが更新する）、版の正本は `package.json` と `bun.lock` の1か所とする。版が変わるPull Requestでは、CIが `Package` を呼び出してMSIXの生成とWACKを検証し、失敗した更新はGlobal Automergeが取り込まない（呼び出しの方式と理由は4.4）。
 
-Rustのeditionは2024を採用する。新規プロジェクトであり、既存コードとの互換性制約がないため。MSRVは edition 2024 が要求する1.85とする。
+Rustのeditionは2024を採用する。新規プロジェクトであり、既存コードとの互換性制約がないため。MSRV（`src-tauri/Cargo.toml` の `rust-version`）は指定しない。crateとして配布せず、ビルドに使う版は `rust-toolchain.toml` で固定しているためである。指定すると、Cargoがその版に対応する依存しか選ばず、値が古くなったときにlock file maintenanceで間接依存（脆弱性の修正版を含む）が上がらなくなる。
 
 ### 4.11 CIの構成
 

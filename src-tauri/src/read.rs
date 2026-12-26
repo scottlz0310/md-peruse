@@ -154,12 +154,14 @@ fn decode_utf8(bytes: &[u8]) -> Result<String, ReadError> {
 /// 奇数バイトで終わる並びと、対にならないサロゲートは失敗とする。置換文字へ倒すと、
 /// 壊れたファイルを「読めた」として表示することになる。
 fn decode_utf16(bytes: &[u8], to_unit: fn([u8; 2]) -> u16) -> Result<String, ReadError> {
-    if bytes.len() % 2 != 0 {
+    if !bytes.len().is_multiple_of(2) {
         return Err(ReadError::Decode);
     }
     let units: Vec<u16> = bytes
-        .chunks_exact(2)
-        .map(|pair| to_unit([pair[0], pair[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| to_unit(*pair))
         .collect();
     String::from_utf16(&units).map_err(|_| ReadError::Decode)
 }

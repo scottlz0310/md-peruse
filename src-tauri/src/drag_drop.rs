@@ -109,10 +109,10 @@ fn execute<R: Runtime>(app: &AppHandle<R>, paths: &[PathBuf]) {
             failures.push(code);
         }
     };
-    if let Some(folder) = &plan.workspace {
-        if let Err(code) = open_path(app, Path::new(folder)) {
-            fail(code);
-        }
+    if let Some(folder) = &plan.workspace
+        && let Err(code) = open_path(app, Path::new(folder))
+    {
+        fail(code);
     }
     for code in open_documents(app, &plan.files) {
         fail(code);

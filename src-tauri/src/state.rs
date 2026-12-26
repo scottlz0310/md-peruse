@@ -571,10 +571,11 @@ impl WorkspaceHandle {
                 .parent()
                 .ok_or(ResolveError::Rejected(PathRejection::Malformed))?
                 .to_owned();
-            if let Some((confirmed_tab, confirmed)) = &loose.confirmed {
-                if confirmed_tab == tab_id && generation <= *confirmed {
-                    return Ok(());
-                }
+            if let Some((confirmed_tab, confirmed)) = &loose.confirmed
+                && confirmed_tab == tab_id
+                && generation <= *confirmed
+            {
+                return Ok(());
             }
             loose.confirmed = Some((tab_id.to_owned(), generation));
             if loose.file == file {
