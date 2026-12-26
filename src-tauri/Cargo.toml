@@ -6,7 +6,6 @@ authors = ["scottlz0310"]
 license = "MIT"
 repository = "https://github.com/scottlz0310/md-peruse"
 edition = "2024"
-rust-version = "1.85"
 
 [lib]
 # `_lib` suffix は Windows で bin 名と衝突させないために必要
