@@ -144,6 +144,21 @@ export function copyPath(
   });
 }
 
+/**
+ * 文書を外部エディターで開く。`editorId` は設定と `external-editors-changed` で受け取ったもの。
+ *
+ * 登録の一覧が変わると振り直されるため、古いIDは `editorNotFound` で拒否される。
+ */
+export function openInEditor(
+  scopeId: string,
+  path: string,
+  editorId: string,
+): Promise<void> {
+  return invoke<void>("open_in_editor_command", {
+    request: { scopeId, path, editorId },
+  });
+}
+
 /** ファイルのソースを、改行を変えずにクリップボードへ書き込む。本文はRust側が読み直す。 */
 export function copySource(scopeId: string, path: string): Promise<void> {
   return invoke<void>("copy_source_command", { request: { scopeId, path } });

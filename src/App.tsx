@@ -8,10 +8,11 @@ import {
   useState,
 } from "react";
 import { Breadcrumb } from "./breadcrumb/Breadcrumb";
+import { ActionNotice, type ActionResult } from "./context-menu/ActionNotice";
 import { isContextMenuKey, useContextMenu } from "./context-menu/ContextMenu";
-import { CopyNotice, type CopyResult } from "./context-menu/CopyNotice";
 import { copySelection, copyText } from "./context-menu/clipboard";
 import { documentMenuItems } from "./context-menu/document-items";
+import { editorItems } from "./context-menu/editor-items";
 import { HelpDialog } from "./help/HelpDialog";
 import { LanguageProvider } from "./i18n/LanguageContext";
 import { DEFAULT_LANGUAGE, MESSAGES } from "./i18n/messages";
@@ -23,6 +24,7 @@ import {
   getWorkspace,
   issueImageResources,
   notifyFrontendReady,
+  openInEditor,
   openRecentFolder,
   readFile,
   reportOpenResult,
@@ -32,6 +34,7 @@ import {
 } from "./ipc/commands";
 import {
   onDragState,
+  onExternalEditorsChanged,
   onFileChange,
   onImagesChanged,
   onLanguageChanged,
@@ -100,6 +103,7 @@ import { TabBar, tabElementId } from "./tabs/TabBar";
 import { type FocusRequest, TreeView } from "./tree/TreeView";
 import type { CopyPathFormat } from "./types/generated/CopyPathFormat";
 import type { DragState } from "./types/generated/DragState";
+import type { ExternalEditorView } from "./types/generated/ExternalEditorView";
 import type { FileChangeEvent } from "./types/generated/FileChangeEvent";
 import type { FileContent } from "./types/generated/FileContent";
 import type { ImagesChangedEvent } from "./types/generated/ImagesChangedEvent";
@@ -193,6 +197,10 @@ export default function App() {
   const [changedRecents, setChangedRecents] = useState<
     readonly RecentFolderView[] | null
   >(null);
+  const [changedEditors, setChangedEditors] = useState<
+    readonly ExternalEditorView[] | null
+  >(null);
+  const editors = changedEditors ?? ui?.externalEditors ?? [];
   const recentFolders = changedRecents ?? ui?.recentFolders ?? [];
   const [startupError, setStartupError] = useState<string | null>(null);
   // 「md-peruse について」のダイアログ。ワークスペースを開いていなくても開ける。
@@ -213,8 +221,8 @@ export default function App() {
   const [imageRevision, setImageRevision] = useState(0);
   // IPCの失敗は `IpcError` の文言を、Frontendで判定した失敗（解決できないリンク）は
   // Frontendの文言をそのまま表示する。
-  const [copyResult, setCopyResult] = useState<CopyResult | null>(null);
-  const closeCopyNotice = useCallback(() => setCopyResult(null), []);
+  const [actionResult, setActionResult] = useState<ActionResult | null>(null);
+  const closeActionNotice = useCallback(() => setActionResult(null), []);
   const copyQueueRef = useRef<Promise<void>>(Promise.resolve());
   const [error, setError] = useState<string | null>(null);
   // Store向けカスタムイベントのために、文書の表示の結果を知らせたか（11.4）。Rust側が1セッションに
@@ -236,7 +244,7 @@ export default function App() {
   // 本文のスクロール位置はプレビュー領域が持つ。ウィンドウ全体はスクロールしない。
   const previewRef = useRef<HTMLElement>(null);
 
-  // 言語の切り替えと最近使ったフォルダーの変化を購読してから設定を読む（10.5、11.1）。読む前の
+  // 言語、最近使ったフォルダー、外部エディターの変化を購読してから設定を読む（10.5、11.1）。読む前の
   // 変化は設定に含まれ、読んだ後の変化はeventで届くため、どの順序でも取りこぼさない。購読より先に
   // 読むと、その間の変化を逃す。購読の完了前に片付けが走ったときは、設定を読まずに解除する。
   useEffect(() => {
@@ -245,11 +253,13 @@ export default function App() {
     Promise.all([
       onLanguageChanged(setChangedLanguage),
       onRecentFoldersChanged((changed) => setChangedRecents(changed.folders)),
+      onExternalEditorsChanged((changed) => setChangedEditors(changed.editors)),
     ])
-      .then(([stopLanguage, stopRecents]) => {
+      .then(([stopLanguage, stopRecents, stopEditors]) => {
         const stop = () => {
           stopLanguage();
           stopRecents();
+          stopEditors();
         };
         if (disposed) {
           stop();
@@ -399,7 +409,7 @@ export default function App() {
     copied: string,
     failed: string,
   ) {
-    setCopyResult(null);
+    setActionResult(null);
     copyQueueRef.current = copyQueueRef.current.then(() =>
       runCopy(copy, copied, failed),
     );
@@ -413,14 +423,26 @@ export default function App() {
   ) {
     try {
       await copy();
-      setCopyResult({ text: copied, failed: false });
+      setActionResult({ text: copied, failed: false });
     } catch (reason: unknown) {
-      const detail =
-        typeof reason === "object" && reason !== null && "message" in reason
-          ? String(reason.message)
-          : String(reason);
-      setCopyResult({ text: `${failed} ${detail}`, failed: true });
+      showFailure(failed, reason);
     }
+  }
+
+  function showFailure(failed: string, reason: unknown) {
+    const detail =
+      typeof reason === "object" && reason !== null && "message" in reason
+        ? String(reason.message)
+        : String(reason);
+    setActionResult({ text: `${failed} ${detail}`, failed: true });
+  }
+
+  /** 開けたことは、エディターの表示で分かる。失敗だけを知らせる。 */
+  function handleOpenInEditor(scopeId: string, path: string, editorId: string) {
+    setActionResult(null);
+    openInEditor(scopeId, path, editorId).catch((reason: unknown) =>
+      showFailure(messages.externalEditor.failed, reason),
+    );
   }
 
   function handleCopyPath(
@@ -437,7 +459,7 @@ export default function App() {
 
   /** 選択範囲とリンクのコピーは、`Ctrl+C` と同じく、失敗だけを知らせる。 */
   function reportCopy(copied: boolean) {
-    setCopyResult(
+    setActionResult(
       copied ? null : { text: messages.documentMenu.copyFailed, failed: true },
     );
   }
@@ -459,6 +481,9 @@ export default function App() {
           ),
         print: () => handleCommand("print"),
       },
+      editorItems(messages.externalEditor, editors, (editorId) =>
+        handleOpenInEditor(scopeId, path, editorId),
+      ),
     );
   }
 
@@ -1227,6 +1252,10 @@ export default function App() {
                 onCopyPath={(path, format) =>
                   handleCopyPath(workspace.scopeId, path, format)
                 }
+                editors={editors}
+                onOpenInEditor={(path, editorId) =>
+                  handleOpenInEditor(workspace.scopeId, path, editorId)
+                }
                 // ツリーはワークスペースの文書だけを選択する。loose tabの文書は、同じ相対パスの
                 // ワークスペースの文書とは別物である（6.4）。
                 selectedPath={
@@ -1250,6 +1279,8 @@ export default function App() {
               <TabBar
                 set={tabs}
                 onCopyPath={handleCopyPath}
+                editors={editors}
+                onOpenInEditor={handleOpenInEditor}
                 onActivate={activate}
                 onClose={close}
                 onPin={(tabId) => updateTabs(pinTab(tabsRef.current, tabId))}
@@ -1293,8 +1324,8 @@ export default function App() {
         )}
       </SidebarLayout>
       {documentMenu.menu}
-      {copyResult && (
-        <CopyNotice result={copyResult} onClose={closeCopyNotice} />
+      {actionResult && (
+        <ActionNotice result={actionResult} onClose={closeActionNotice} />
       )}
       <DragOverlay state={dragState} />
       {helpDialog}

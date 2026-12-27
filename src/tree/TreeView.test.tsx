@@ -11,6 +11,8 @@ import {
 import type { FileNode } from "../types/generated/FileNode";
 import { type FocusRequest, TreeView } from "./TreeView";
 
+const EDITORS = [{ id: "notepad", name: "メモ帳" }];
+
 const dir = (path: string): FileNode => ({
   path,
   name: path.split("/").pop() ?? path,
@@ -49,6 +51,8 @@ function mount(tree: FileTree, selectedPath: string | null = null) {
   const copied: [string, string][] = [];
   render(
     <TreeView
+      editors={EDITORS}
+      onOpenInEditor={() => {}}
       onCopyPath={async (path, format) => {
         copied.push([path, format]);
       }}
@@ -186,6 +190,8 @@ describe("TreeView", () => {
     const tree = sampleTree();
     const { rerender } = render(
       <TreeView
+        editors={EDITORS}
+        onOpenInEditor={() => {}}
         onCopyPath={async () => {}}
         tree={tree}
         selectedPath={null}
@@ -200,6 +206,8 @@ describe("TreeView", () => {
 
     rerender(
       <TreeView
+        editors={EDITORS}
+        onOpenInEditor={() => {}}
         onCopyPath={async () => {}}
         tree={setExpanded(tree, "docs", false)}
         selectedPath={null}
@@ -266,6 +274,8 @@ describe("フォーカスの要求（10.1.1）", () => {
       <>
         <button type="button">外</button>
         <TreeView
+          editors={EDITORS}
+          onOpenInEditor={() => {}}
           onCopyPath={async () => {}}
           tree={next}
           selectedPath={null}
@@ -417,6 +427,8 @@ test("パスコピーメニューは親の再描画後も相対形式のフォ�
     onOpen: () => {},
     focusRequest: null,
     onFocusRequestSettled: () => {},
+    editors: EDITORS,
+    onOpenInEditor: () => {},
     onCopyPath: async (path: string, format: "absolute" | "relative") => {
       copied.push([path, format]);
     },
@@ -436,3 +448,17 @@ test("パスコピーメニューは親の再描画後も相対形式のフォ�
   fireEvent.click(relative);
   expect(copied).toEqual([["README.md", "relative"]]);
 });
+
+test.each([
+  { name: "README.md", shown: true },
+  { name: "empty", shown: false },
+])(
+  "外部エディターの項目は、Markdownファイルだけに出す（%o）",
+  ({ name, shown }) => {
+    mount(sampleTree());
+    fireEvent.contextMenu(item(name));
+    expect(
+      screen.queryByRole("menuitem", { name: "メモ帳で開く" }) !== null,
+    ).toBe(shown);
+  },
+);

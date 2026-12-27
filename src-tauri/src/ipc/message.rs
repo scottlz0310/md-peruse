@@ -69,6 +69,11 @@ fn japanese(code: ErrorCode) -> &'static str {
         ErrorCode::ClipboardTextUnsupported => {
             "NUL文字を含むため、クリップボードへコピーできません。"
         }
+        ErrorCode::EditorNotFound => {
+            "エディターが見つかりません。移動または削除された可能性があります。"
+        }
+        ErrorCode::EditorLaunchFailed => "エディターを起動できません。",
+        ErrorCode::EditorUnsupported => "エディターとして登録できるのは、.exeファイルだけです。",
     }
 }
 
@@ -108,6 +113,9 @@ fn english(code: ErrorCode) -> &'static str {
         ErrorCode::ClipboardTextUnsupported => {
             "Cannot copy to the clipboard because the text contains a NUL character."
         }
+        ErrorCode::EditorNotFound => "Editor not found. It may have been moved or deleted.",
+        ErrorCode::EditorLaunchFailed => "Cannot start the editor.",
+        ErrorCode::EditorUnsupported => "Only .exe files can be added as editors.",
     }
 }
 

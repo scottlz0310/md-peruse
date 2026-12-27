@@ -32,7 +32,8 @@
 | 要件 | Rust | Frontend | 実機 |
 | --- | --- | --- | --- |
 | Read-only | — | `sanitize-schema.test.ts`（`input` は常に操作不可）。編集可能な要素は出力しない構造で、専用のテストは無い | — |
-| ソースのコピー | `source_copy`（改行を変えない、読めない対象は書き込まない、書込みの失敗）、`clipboard`（NUL を含む本文の拒否） | `document-items.test.ts`、`clipboard.test.ts`、`CopyNotice.test.tsx`、`App`「本文のコンテキストメニュー」 | Release で右クリックから確認（#402 の Pull Request） |
+| ソースのコピー | `source_copy`（改行を変えない、読めない対象は書き込まない、書込みの失敗）、`clipboard`（NUL を含む本文の拒否） | `document-items.test.ts`、`clipboard.test.ts`、`ActionNotice.test.tsx`、`App`「本文のコンテキストメニュー」 | Release で右クリックから確認（#402 の Pull Request） |
+| 外部エディターで開く | `external_editor`（起動してよい実行ファイル、検証した文書だけを渡す、古いIDの拒否、登録と解除）、`settings`（重複と上限）、`menu`（解除の項目、上限での無効化） | `editor-items.test.ts`、`TreeView.test.tsx`（フォルダーに出さない）、`App`「外部エディターで開く」 | Release で確認（#401 の Pull Request） |
 | GFM | — | `render.test.tsx`（表、タスクリスト、取り消し線）、`sanitize-schema.test.ts`（許可する要素） | — |
 | Mermaid | — | `mermaid.test.ts`（選択、設定、SVG の sanitize、同時数、打ち切り、構文エラー）、`MermaidDiagram.test.tsx` | 旧tasks.md 4-2「Mermaid の図の描画」 |
 | シンタックスハイライト | — | `highlight.test.ts`、`HighlightedCodeBlock.test.tsx`、`render.test.tsx`「コードハイライト（8.3）」 | — |

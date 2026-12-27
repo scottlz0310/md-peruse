@@ -17,6 +17,7 @@ use std::io;
 use tauri::async_runtime::spawn_blocking;
 use tauri::{AppHandle, Manager, State};
 
+use crate::external_editor::{self, ExternalEditors};
 use crate::i18n::Language;
 use crate::image::issue::issue;
 use crate::ipc::error::{ErrorCode, IpcError};
@@ -280,8 +281,10 @@ pub fn get_ui_settings_command(
     state: State<'_, AppState>,
     settings: State<'_, SettingsStore>,
     recents: State<'_, RecentFolders>,
+    editors: State<'_, ExternalEditors>,
 ) -> UiSettings {
-    settings.ui_settings(state.language(), recents.views())
+    let language = state.language();
+    settings.ui_settings(language, recents.views(), editors.views(language))
 }
 
 /// 開いているワークスペースを返す。開いていなければ `None` を返す（9.2、11.1）。
@@ -1034,6 +1037,7 @@ mod tests {
             let recents = RecentFolders::new();
             recents.sync(&["C:\\Users\\dev\\docs".to_owned()]);
             app.manage(recents);
+            app.manage(ExternalEditors::default());
 
             update_ui_settings_command(
                 app.state::<SettingsStore>(),
@@ -1046,6 +1050,7 @@ mod tests {
                 app.state::<AppState>(),
                 app.state::<SettingsStore>(),
                 app.state::<RecentFolders>(),
+                app.state::<ExternalEditors>(),
             );
 
             assert!(!ui.sidebar_visible);
@@ -1097,6 +1102,29 @@ pub async fn copy_path_command(
     })
     .await
     .expect("パスコピータスクの実行に失敗")
+    .map_err(|code| ipc_error(code, language, None))
+}
+
+/// 文書を外部エディターで開く。
+///
+/// Frontendが指定できるのは、Rust側が発行したエディターのIDと、スコープ相対パスだけである。
+#[tauri::command]
+pub async fn open_in_editor_command(
+    app: AppHandle,
+    request: crate::ipc::types::OpenInEditorRequest,
+) -> Result<(), IpcError> {
+    let language = app.state::<AppState>().language();
+    let workspace = app.state::<AppState>().workspace();
+    spawn_blocking(move || {
+        external_editor::open(
+            &app.state::<ExternalEditors>(),
+            &workspace,
+            &request,
+            external_editor::launch,
+        )
+    })
+    .await
+    .expect("外部エディターを起動するタスクの実行に失敗")
     .map_err(|code| ipc_error(code, language, None))
 }
 

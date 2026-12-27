@@ -1,5 +1,6 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { DragState } from "../types/generated/DragState";
+import type { ExternalEditorsChangedEvent } from "../types/generated/ExternalEditorsChangedEvent";
 import type { FileChangeEvent } from "../types/generated/FileChangeEvent";
 import type { ImagesChangedEvent } from "../types/generated/ImagesChangedEvent";
 import type { LanguageChangedEvent } from "../types/generated/LanguageChangedEvent";
@@ -71,6 +72,16 @@ export function onImagesChanged(
 ): Promise<UnlistenFn> {
   return listen<ImagesChangedEvent>("images-changed", (event) =>
     handler(event.payload),
+  );
+}
+
+/** 外部エディターの一覧が変わったことを受け取る。登録の変化と、UI言語の切り替えで届く。 */
+export function onExternalEditorsChanged(
+  handler: (event: ExternalEditorsChangedEvent) => void,
+): Promise<UnlistenFn> {
+  return listen<ExternalEditorsChangedEvent>(
+    "external-editors-changed",
+    (event) => handler(event.payload),
   );
 }
 

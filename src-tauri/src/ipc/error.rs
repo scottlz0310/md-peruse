@@ -72,6 +72,12 @@ pub enum ErrorCode {
     ClipboardWriteFailed,
     /// 本文がNUL文字を含み、クリップボードのテキスト形式では途中までしか渡せない。
     ClipboardTextUnsupported,
+    /// 外部エディターのIDが未知か、実行ファイルがなくなっている。
+    EditorNotFound,
+    /// 外部エディターを起動できない。
+    EditorLaunchFailed,
+    /// 外部エディターとして登録できるのは `.exe` だけである。
+    EditorUnsupported,
 }
 
 /// IPCの失敗。

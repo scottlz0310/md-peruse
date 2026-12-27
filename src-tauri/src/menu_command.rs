@@ -7,6 +7,7 @@
 use tauri::menu::MenuEvent;
 use tauri::{AppHandle, Emitter, Runtime};
 
+use crate::external_editor;
 use crate::language;
 use crate::menu::MenuCommand;
 use crate::open_folder;
@@ -24,6 +25,10 @@ pub fn handle_menu_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
         recent::open_from_menu(app, recent_id);
         return;
     }
+    if let Some(editor_id) = id.strip_prefix(external_editor::UNREGISTER_ITEM_PREFIX) {
+        external_editor::unregister(app, editor_id);
+        return;
+    }
     // アプリが作っていない項目は、選ばれることがない。
     if let Some(command) = MenuCommand::from_id(id) {
         handle_command(app, command);
@@ -39,6 +44,7 @@ pub fn handle_command<R: Runtime>(app: &AppHandle<R>, command: MenuCommand) {
         MenuCommand::CloseWorkspace => {
             open_folder::close(app);
         }
+        MenuCommand::AddExternalEditor => external_editor::pick_and_register(app),
         MenuCommand::Exit => app.exit(0),
         MenuCommand::UseSystemTheme | MenuCommand::UseLightTheme | MenuCommand::UseDarkTheme => {
             theme::select(app, command)
@@ -56,7 +62,7 @@ pub fn handle_command<R: Runtime>(app: &AppHandle<R>, command: MenuCommand) {
         | MenuCommand::About
         | MenuCommand::UserGuide => forward(app, command),
         // サブメニューそのものは選ばれない。その項目は `handle_menu_event` が別に扱う。
-        MenuCommand::OpenRecentFolder => {}
+        MenuCommand::OpenRecentFolder | MenuCommand::ExternalEditors => {}
     }
 }
 
@@ -109,7 +115,11 @@ mod tests {
     /// Rust側で処理するコマンドと、メニューへ載せていないコマンドはeventを送らない。
     #[test]
     fn other_commands_are_not_forwarded() {
-        for command in [MenuCommand::CloseWorkspace, MenuCommand::OpenRecentFolder] {
+        for command in [
+            MenuCommand::CloseWorkspace,
+            MenuCommand::OpenRecentFolder,
+            MenuCommand::ExternalEditors,
+        ] {
             let app = tauri::test::mock_app();
             app.manage(AppState::new(LanguagePreference::System));
             // ワークスペースを閉じる処理が、最後のワークスペースを消すために使う。

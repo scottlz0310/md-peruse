@@ -6,6 +6,7 @@
 
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
+use crate::external_editor;
 use crate::i18n::{LanguagePreference, os_language_tag, resolve_language};
 use crate::ipc::types::LanguageChangedEvent;
 use crate::menu::{self, MenuCommand};
@@ -43,6 +44,7 @@ fn select_with<R: Runtime>(app: &AppHandle<R>, command: MenuCommand, os_language
     // チェック付きの項目は、選ばれるとmudaがチェックを反転してからイベントを送る。組み直せば、
     // チェックも新しい選択に揃う。
     menu::refresh(app);
+    external_editor::notify(app);
     let _ = app.emit(
         LANGUAGE_CHANGED_EVENT,
         LanguageChangedEvent {
@@ -98,6 +100,7 @@ mod tests {
             }));
             app.manage(AppState::new(initial));
             app.manage(RecentFolders::new());
+            app.manage(crate::external_editor::ExternalEditors::default());
             let events = Arc::new(Mutex::new(Vec::new()));
             let sink = Arc::clone(&events);
             app.listen(LANGUAGE_CHANGED_EVENT, move |event| {
@@ -144,6 +147,7 @@ mod tests {
         app.manage(SettingsStore::without_saving(Settings::default()));
         app.manage(AppState::new(LanguagePreference::Ja));
         app.manage(RecentFolders::new());
+        app.manage(crate::external_editor::ExternalEditors::default());
 
         select_with(app.handle(), MenuCommand::UseEnglish, "ja-JP");
 
@@ -170,6 +174,7 @@ mod tests {
             app.manage(SettingsStore::without_saving(Settings::default()));
             app.manage(AppState::new(LanguagePreference::En));
             app.manage(RecentFolders::new());
+            app.manage(crate::external_editor::ExternalEditors::default());
 
             select_with(app.handle(), MenuCommand::UseSystemLanguage, tag);
 

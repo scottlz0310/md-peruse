@@ -374,3 +374,14 @@ pub struct CopyPathRequest {
     pub path: String,
     pub format: CopyPathFormat,
 }
+
+/// 文書を外部エディターで開く要求（design-decisions.md「外部エディターで開く」）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "../../src/types/generated/")]
+pub struct OpenInEditorRequest {
+    pub scope_id: String,
+    pub path: String,
+    /// `ExternalEditorView::id`。
+    pub editor_id: String,
+}

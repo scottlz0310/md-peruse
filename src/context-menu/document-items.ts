@@ -22,6 +22,7 @@ export function documentMenuItems(
   selection: Selection | null,
   messages: Messages["documentMenu"],
   actions: Actions,
+  following: ContextMenuItem[] = [],
 ): ContextMenuItem[] | null {
   const element = target instanceof Element ? target : null;
   if (element?.closest("input, textarea, img")) return null;
@@ -45,6 +46,7 @@ export function documentMenuItems(
   items.push(
     { label: messages.copySource, run: actions.copySource },
     { label: messages.print, run: actions.print },
+    ...following,
   );
   return items;
 }

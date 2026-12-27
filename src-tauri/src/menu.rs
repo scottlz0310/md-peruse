@@ -11,10 +11,11 @@ use tauri::menu::{
 use tauri::{AppHandle, Manager, Runtime};
 use ts_rs::TS;
 
+use crate::external_editor::{ExternalEditorView, ExternalEditors, UNREGISTER_ITEM_PREFIX};
 use crate::i18n::{Language, LanguagePreference};
 use crate::language;
 use crate::recent::{MENU_ITEM_PREFIX, RecentFolders};
-use crate::settings::{RecentFolderView, ThemePreference};
+use crate::settings::{MAX_EXTERNAL_EDITORS, RecentFolderView, ThemePreference};
 use crate::settings_store::SettingsStore;
 use crate::state::AppState;
 use crate::theme;
@@ -34,6 +35,10 @@ pub enum MenuCommand {
     OpenRecentFolder,
     /// ワークスペースを閉じ、welcome状態へ戻す（6.1）。
     CloseWorkspace,
+    /// 外部エディターの登録と解除のサブメニュー。項目は実行時に構築する。
+    ExternalEditors,
+    /// 外部エディターを登録する。実行ファイルを選ぶネイティブダイアログを開く。
+    AddExternalEditor,
     /// アクティブなタブを閉じる。
     CloseTab,
     /// サイドバーの表示を切り替える（10.2）。
@@ -131,10 +136,12 @@ impl MenuCommand {
 ///
 /// 処理を実装したものだけを載せる。押しても何も起きない項目を見せないためであり、
 /// 無効表示にもしない。実装が進むたびにここへ加え、10.1の構成へ近づける。
-pub const IMPLEMENTED: [MenuCommand; 19] = [
+pub const IMPLEMENTED: [MenuCommand; 21] = [
     MenuCommand::OpenFolder,
     MenuCommand::OpenRecentFolder,
     MenuCommand::CloseWorkspace,
+    MenuCommand::ExternalEditors,
+    MenuCommand::AddExternalEditor,
     MenuCommand::Print,
     MenuCommand::CloseTab,
     MenuCommand::Exit,
@@ -165,6 +172,10 @@ fn label(command: MenuCommand, language: Language) -> &'static str {
         (MenuCommand::OpenRecentFolder, Language::En) => "&Recent Folders",
         (MenuCommand::CloseWorkspace, Language::Ja) => "ワークスペースを閉じる(&K)",
         (MenuCommand::CloseWorkspace, Language::En) => "Close Wor&kspace",
+        (MenuCommand::ExternalEditors, Language::Ja) => "外部エディター(&E)",
+        (MenuCommand::ExternalEditors, Language::En) => "&External Editors",
+        (MenuCommand::AddExternalEditor, Language::Ja) => "エディターを追加(&A)...",
+        (MenuCommand::AddExternalEditor, Language::En) => "&Add Editor...",
         (MenuCommand::Print, Language::Ja) => "印刷(&P)...",
         (MenuCommand::Print, Language::En) => "&Print...",
         (MenuCommand::CloseTab, Language::Ja) => "タブを閉じる(&W)",
@@ -235,6 +246,15 @@ fn language_menu_label(language: Language) -> &'static str {
     }
 }
 
+/// 登録した外部エディターの項目名。選ぶと何が起きるかを、エディターの名前より先に示す。
+fn unregister_label(name: &str, language: Language) -> String {
+    let name = literal(name);
+    match language {
+        Language::Ja => format!("登録を解除: {name}"),
+        Language::En => format!("Remove: {name}"),
+    }
+}
+
 /// メニューの項目名として、文字をそのまま表示する形へ直す。
 ///
 /// メニューの項目名では `&` がアクセスキーの印になる。フォルダー名に含まれる `&` を、
@@ -246,6 +266,7 @@ fn literal(text: &str) -> String {
 /// メニューを組み立てる。`theme` と `language_preference` は保存済みの選択で、その項目に
 /// チェックを付ける。`language` は表示に使う実際の言語である。`recent_folders` は
 /// 「最近使ったフォルダー」の項目になる（空ならサブメニューごと無効にする）。
+/// `registered_editors` は、登録を解除する項目になる。
 ///
 /// 終了は `PredefinedMenuItem::quit` を使わず、自前の項目にする。コマンドの識別子を
 /// 1つの経路（`MenuCommand::from_id`）で扱い、メニューの選択をすべて同じ場所で処理する
@@ -257,6 +278,7 @@ pub fn build<R: Runtime, M: Manager<R>>(
     theme: ThemePreference,
     language_preference: LanguagePreference,
     recent_folders: &[RecentFolderView],
+    registered_editors: &[ExternalEditorView],
 ) -> tauri::Result<Menu<R>> {
     let item = |command: MenuCommand| {
         MenuItem::with_id(
@@ -290,6 +312,28 @@ pub fn build<R: Runtime, M: Manager<R>>(
         !recent_folders.is_empty(),
         &recent_items,
     )?;
+    let add_editor = item(MenuCommand::AddExternalEditor)?;
+    // 上限に達したら、選んだ後で断らず、先に選べなくする。
+    add_editor.set_enabled(registered_editors.len() < MAX_EXTERNAL_EDITORS)?;
+    let editors = Submenu::with_id_and_items(
+        manager,
+        MenuCommand::ExternalEditors.id(),
+        label(MenuCommand::ExternalEditors, language),
+        true,
+        &[&add_editor],
+    )?;
+    if !registered_editors.is_empty() {
+        editors.append(&PredefinedMenuItem::separator(manager)?)?;
+    }
+    for view in registered_editors {
+        editors.append(&MenuItem::with_id(
+            manager,
+            format!("{UNREGISTER_ITEM_PREFIX}{}", view.id),
+            unregister_label(&view.name, language),
+            true,
+            None::<&str>,
+        )?)?;
+    }
     let file = Submenu::with_items(
         manager,
         file_menu_label(language),
@@ -300,6 +344,7 @@ pub fn build<R: Runtime, M: Manager<R>>(
             &item(MenuCommand::CloseWorkspace)?,
             &PredefinedMenuItem::separator(manager)?,
             &item(MenuCommand::Print)?,
+            &editors,
             &PredefinedMenuItem::separator(manager)?,
             &item(MenuCommand::CloseTab)?,
             &PredefinedMenuItem::separator(manager)?,
@@ -386,6 +431,7 @@ pub fn refresh<R: Runtime>(app: &AppHandle<R>) {
         settings.theme,
         settings.language,
         &recent_folders,
+        &app.state::<ExternalEditors>().registered_views(language),
     ) {
         let _ = app.set_menu(menu);
     }
@@ -458,6 +504,7 @@ mod tests {
             ThemePreference::System,
             LanguagePreference::System,
             &[],
+            &[],
         )
         .expect("メニューを組み立てられない");
         let contains = |command: MenuCommand| {
@@ -504,6 +551,7 @@ mod tests {
             ThemePreference::System,
             LanguagePreference::System,
             &views,
+            &[],
         )
         .expect("メニューを組み立てられない");
 
@@ -540,6 +588,7 @@ mod tests {
             ThemePreference::System,
             LanguagePreference::System,
             &[],
+            &[],
         )
         .expect("メニューを組み立てられない");
 
@@ -547,6 +596,44 @@ mod tests {
 
         assert!(!submenu.is_enabled().unwrap());
         assert!(submenu.items().unwrap().is_empty());
+    }
+
+    /// 登録したエディターは解除の項目になり、上限に達すると追加できなくなる。
+    #[test]
+    fn registered_editors_can_be_removed_and_limit_adding() {
+        for count in [0, 1, MAX_EXTERNAL_EDITORS] {
+            let app = tauri::test::mock_app();
+            let views: Vec<_> = (0..count)
+                .map(|n| ExternalEditorView {
+                    id: format!("registered-1-{n}"),
+                    name: format!("R&D {n}"),
+                })
+                .collect();
+            let menu = build(
+                app.handle(),
+                Language::Ja,
+                ThemePreference::System,
+                LanguagePreference::System,
+                &[],
+                &views,
+            )
+            .expect("メニューを組み立てられない");
+            let item = |id: &str| find(menu.items().unwrap(), id);
+
+            let add = item(&MenuCommand::AddExternalEditor.id()).unwrap();
+            assert_eq!(
+                add.as_menuitem().unwrap().is_enabled().unwrap(),
+                count < MAX_EXTERNAL_EDITORS,
+                "{count}件"
+            );
+            for (n, view) in views.iter().enumerate() {
+                let remove = item(&format!("{UNREGISTER_ITEM_PREFIX}{}", view.id)).unwrap();
+                assert_eq!(
+                    remove.as_menuitem().unwrap().text().unwrap(),
+                    format!("登録を解除: R&&D {n}")
+                );
+            }
+        }
     }
 
     /// フォルダー名の `&` は、アクセスキーの印ではなく文字として表示する。
@@ -566,6 +653,7 @@ mod tests {
                 Language::Ja,
                 saved,
                 LanguagePreference::System,
+                &[],
                 &[],
             )
             .expect("メニューを組み立てられない");
@@ -591,6 +679,7 @@ mod tests {
                 Language::Ja,
                 ThemePreference::System,
                 saved,
+                &[],
                 &[],
             )
             .expect("メニューを組み立てられない");
