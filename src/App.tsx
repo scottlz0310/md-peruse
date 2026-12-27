@@ -1,13 +1,24 @@
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type MouseEvent as ReactMouseEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Breadcrumb } from "./breadcrumb/Breadcrumb";
+import { isContextMenuKey, useContextMenu } from "./context-menu/ContextMenu";
+import { CopyNotice, type CopyResult } from "./context-menu/CopyNotice";
+import { copySelection, copyText } from "./context-menu/clipboard";
+import { documentMenuItems } from "./context-menu/document-items";
 import { HelpDialog } from "./help/HelpDialog";
 import { LanguageProvider } from "./i18n/LanguageContext";
 import { DEFAULT_LANGUAGE, MESSAGES } from "./i18n/messages";
 import {
   closeLooseScope,
   copyPath,
+  copySource,
   getUiSettings,
   getWorkspace,
   issueImageResources,
@@ -87,6 +98,7 @@ import {
 import { windowTitle } from "./state/window-title";
 import { TabBar, tabElementId } from "./tabs/TabBar";
 import { type FocusRequest, TreeView } from "./tree/TreeView";
+import type { CopyPathFormat } from "./types/generated/CopyPathFormat";
 import type { DragState } from "./types/generated/DragState";
 import type { FileChangeEvent } from "./types/generated/FileChangeEvent";
 import type { FileContent } from "./types/generated/FileContent";
@@ -201,7 +213,8 @@ export default function App() {
   const [imageRevision, setImageRevision] = useState(0);
   // IPCの失敗は `IpcError` の文言を、Frontendで判定した失敗（解決できないリンク）は
   // Frontendの文言をそのまま表示する。
-  const [copyNotice, setCopyNotice] = useState<string | null>(null);
+  const [copyResult, setCopyResult] = useState<CopyResult | null>(null);
+  const closeCopyNotice = useCallback(() => setCopyResult(null), []);
   const [error, setError] = useState<string | null>(null);
   // Store向けカスタムイベントのために、文書の表示の結果を知らせたか（11.4）。Rust側が1セッションに
   // 1回だけにするが、文書を開き直すたびにIPCを呼ばないよう、ここでも1回にとどめる。
@@ -372,24 +385,110 @@ export default function App() {
     document.documentElement.lang = language;
   }, [language]);
 
-  async function handleCopyPath(
-    scopeId: string,
-    path: string,
-    format: import("./path-menu/PathMenu").PathFormat,
+  const documentMenu = useContextMenu();
+
+  /** コピーを行い、結果をライブ領域で知らせる。失敗は理由を添える。 */
+  async function notifyCopy(
+    copy: () => Promise<void>,
+    copied: string,
+    failed: string,
   ) {
-    setCopyNotice(null);
-    setError(null);
+    setCopyResult(null);
     try {
-      await copyPath(scopeId, path, format);
-      setCopyNotice(messages.pathCopy.copied);
+      await copy();
+      setCopyResult({ text: copied, failed: false });
     } catch (reason: unknown) {
       const detail =
         typeof reason === "object" && reason !== null && "message" in reason
           ? String(reason.message)
           : String(reason);
-      setError(`${messages.pathCopy.failed} ${detail}`);
+      setCopyResult({ text: `${failed} ${detail}`, failed: true });
     }
   }
+
+  function handleCopyPath(
+    scopeId: string,
+    path: string,
+    format: CopyPathFormat,
+  ) {
+    return notifyCopy(
+      () => copyPath(scopeId, path, format),
+      messages.pathCopy.copied,
+      messages.pathCopy.failed,
+    );
+  }
+
+  /** 選択範囲とリンクのコピーは、`Ctrl+C` と同じく、失敗だけを知らせる。 */
+  function reportCopy(copied: boolean) {
+    setCopyResult(
+      copied ? null : { text: messages.documentMenu.copyFailed, failed: true },
+    );
+  }
+
+  function documentItems(target: EventTarget, scopeId: string, path: string) {
+    return documentMenuItems(
+      target,
+      path,
+      window.getSelection(),
+      messages.documentMenu,
+      {
+        copySelection: () => reportCopy(copySelection()),
+        copyLink: (url) => reportCopy(copyText(url)),
+        copySource: () =>
+          void notifyCopy(
+            () => copySource(scopeId, path),
+            messages.documentMenu.sourceCopied,
+            messages.documentMenu.sourceFailed,
+          ),
+        print: () => handleCommand("print"),
+      },
+    );
+  }
+
+  function openDocumentMenu(
+    event: ReactMouseEvent<HTMLElement>,
+    scopeId: string,
+    path: string,
+  ) {
+    const items = documentItems(event.target, scopeId, path);
+    if (items === null) return;
+    const focused = document.activeElement;
+    documentMenu.open(event, {
+      label: messages.documentMenu.menu,
+      items,
+      returnFocus: focused instanceof HTMLElement ? focused : undefined,
+    });
+  }
+
+  // 本文をクリックした後のように、フォーカスを持つ要素がないと、メニューキーの `contextmenu` は
+  // ウィンドウの左上（サイドバー）の要素へ届く。その場合は、読んでいる本文のメニューを開く。
+  function openDocumentMenuByKey(event: KeyboardEvent) {
+    if (!isContextMenuKey(event) || document.activeElement !== document.body)
+      return;
+    const current = activeTab(tabs);
+    const preview = previewRef.current;
+    if (!current || shown?.tabId !== current.tabId || !preview) return;
+    const items = documentItems(preview, current.scopeId, shown.content.path);
+    if (items === null) return;
+    event.preventDefault();
+    const selection = window.getSelection();
+    const selected =
+      selection && !selection.isCollapsed
+        ? selection.getRangeAt(0).getBoundingClientRect()
+        : null;
+    const area = preview.getBoundingClientRect();
+    documentMenu.openAt({
+      label: messages.documentMenu.menu,
+      items,
+      returnFocus: document.body,
+      x: selected?.left ?? area.left,
+      y: selected?.bottom ?? area.top,
+    });
+  }
+  useEffect(() => {
+    window.addEventListener("keydown", openDocumentMenuByKey);
+    return () => window.removeEventListener("keydown", openDocumentMenuByKey);
+  });
 
   function showHelp(open: boolean) {
     helpOpenRef.current = open;
@@ -1148,14 +1247,15 @@ export default function App() {
           )
         }
         previewLabelledBy={active ? tabElementId(active.tabId) : undefined}
+        onPreviewContextMenu={
+          active && visible
+            ? (event) =>
+                openDocumentMenu(event, active.scopeId, visible.content.path)
+            : undefined
+        }
       >
         <style>{`.markdown-body { --font-scale: ${fontScale / 100}; }`}</style>
         {error && <p role="alert">{error}</p>}
-        {copyNotice && (
-          <p role="status" aria-live="polite">
-            {copyNotice}
-          </p>
-        )}
         {deletedNotice && <p role="status">{deletedNotice}</p>}
         {visible && (
           <>
@@ -1175,6 +1275,10 @@ export default function App() {
           </>
         )}
       </SidebarLayout>
+      {documentMenu.menu}
+      {copyResult && (
+        <CopyNotice result={copyResult} onClose={closeCopyNotice} />
+      )}
       <DragOverlay state={dragState} />
       {helpDialog}
       {aboutDialog}

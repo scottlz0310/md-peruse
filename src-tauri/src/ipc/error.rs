@@ -70,6 +70,8 @@ pub enum ErrorCode {
     /// フォルダーそのものが失われた `WorkspaceNotFound` と分ける。
     RecentFolderNotFound,
     ClipboardWriteFailed,
+    /// 本文がNUL文字を含み、クリップボードのテキスト形式では途中までしか渡せない。
+    ClipboardTextUnsupported,
 }
 
 /// IPCの失敗。

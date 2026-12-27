@@ -33,6 +33,7 @@ use crate::recent::{self, RecentFolders};
 use crate::scan::scan_directory;
 use crate::settings::{UiSettings, UiSettingsUpdate};
 use crate::settings_store::SettingsStore;
+use crate::source_copy::{CopySourceError, copy_source};
 use crate::state::AppState;
 use crate::telemetry::{Telemetry, TelemetryEvent};
 
@@ -1091,10 +1092,45 @@ pub async fn copy_path_command(
         .0 as isize;
     spawn_blocking(move || {
         crate::path_copy::copy_path(&workspace, &request, |text| {
-            crate::path_copy::write_text(owner, text).map_err(|_| ErrorCode::ClipboardWriteFailed)
+            crate::clipboard::write_text(owner, text)
         })
     })
     .await
     .expect("パスコピータスクの実行に失敗")
     .map_err(|code| ipc_error(code, language, None))
+}
+
+/// ファイルの本文を、改行を変えずにクリップボードへ書き込む。
+///
+/// 表示中の本文をFrontendから受け取らないのは、任意の文字列をクリップボードへ書き込むAPIを
+/// 公開しないためである。対象は `read_file_command` と同じ検証を通して読み直す。
+#[tauri::command]
+pub async fn copy_source_command(
+    window: tauri::WebviewWindow,
+    state: State<'_, AppState>,
+    request: ReadRequest,
+) -> Result<(), IpcError> {
+    let language = state.language();
+    let workspace = state.workspace();
+    let requested_path = request.path.clone();
+    let owner = window
+        .hwnd()
+        .map_err(|_| ipc_error(ErrorCode::ClipboardWriteFailed, language, None))?
+        .0 as isize;
+    let result = spawn_blocking(move || {
+        workspace.with_scope(&request.scope_id, |root| {
+            copy_source(root, &request.path, |text| {
+                crate::clipboard::write_text(owner, text)
+            })
+        })
+    })
+    .await
+    .expect("ソースコピータスクの実行に失敗");
+    let Some(result) = result else {
+        return Err(ipc_error(ErrorCode::WorkspaceNotFound, language, None));
+    };
+    result.map_err(|error| match error {
+        CopySourceError::Read(error) => read_error(&error, &requested_path, language),
+        CopySourceError::Write(code) => ipc_error(code, language, None),
+    })
 }

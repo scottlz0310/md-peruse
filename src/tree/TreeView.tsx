@@ -1,10 +1,13 @@
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { useMessages } from "../i18n/LanguageContext";
 import {
-  isContextMenuKey,
-  type PathFormat,
-  usePathMenu,
-} from "../path-menu/PathMenu";
+  type KeyboardEvent,
+  type MouseEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { isContextMenuKey, useContextMenu } from "../context-menu/ContextMenu";
+import { pathMenu } from "../context-menu/path-items";
+import { useMessages } from "../i18n/LanguageContext";
 import {
   type FileTree,
   isExpandable,
@@ -13,6 +16,7 @@ import {
   type VisibleNode,
   visibleNodes,
 } from "../state/file-tree";
+import type { CopyPathFormat } from "../types/generated/CopyPathFormat";
 import type { FileNode } from "../types/generated/FileNode";
 
 /**
@@ -23,7 +27,7 @@ export type FocusRequest = { readonly path: string };
 
 type Props = {
   tree: FileTree;
-  onCopyPath: (path: string, format: PathFormat) => Promise<void>;
+  onCopyPath: (path: string, format: CopyPathFormat) => Promise<void>;
   /** 表示中の文書のパス。ツリーの選択として示す。 */
   selectedPath: string | null;
   /** フォルダーを展開する・畳む。展開したときの走査は呼び出し側が行う。 */
@@ -60,7 +64,7 @@ export function TreeView({
   onFocusRequestSettled,
 }: Props) {
   const messages = useMessages();
-  const pathMenu = usePathMenu();
+  const contextMenu = useContextMenu();
   const [focusedPath, setFocusedPath] = useState<string | null>(null);
   const items = useRef(new Map<string, HTMLLIElement>());
   const root = useRef<HTMLUListElement>(null);
@@ -69,6 +73,16 @@ export function TreeView({
   const settled = useRef<FocusRequest | null>(null);
   const visible = visibleNodes(tree);
   const current = currentFocus(visible, focusedPath, selectedPath);
+
+  function openMenu(
+    event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>,
+    path: string,
+  ) {
+    contextMenu.open(
+      event,
+      pathMenu(messages.pathCopy, true, (format) => onCopyPath(path, format)),
+    );
+  }
 
   function focus(path: string) {
     setFocusedPath(path);
@@ -212,9 +226,7 @@ export function TreeView({
           tabIndex={node.path === current?.node.path ? 0 : -1}
           onContextMenu={(event) => {
             cancelFocusRequest();
-            pathMenu.open(event, true, (format) =>
-              onCopyPath(node.path, format),
-            );
+            openMenu(event, node.path);
           }}
           onKeyDown={(event) => {
             if (
@@ -223,9 +235,7 @@ export function TreeView({
             )
               return;
             cancelFocusRequest();
-            pathMenu.open(event, true, (format) =>
-              onCopyPath(node.path, format),
-            );
+            openMenu(event, node.path);
           }}
           onFocus={(event) => {
             // 子孫の項目のフォーカスが親の `li` まで伝わるため、自分自身のときだけ扱う。
@@ -273,7 +283,7 @@ export function TreeView({
       >
         {renderDirectory(ROOT_PATH, 1)}
       </ul>
-      {pathMenu.menu}
+      {contextMenu.menu}
     </>
   );
 }

@@ -8,60 +8,83 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { useMessages } from "../i18n/LanguageContext";
 
-export type PathFormat =
-  import("../types/generated/CopyPathFormat").CopyPathFormat;
-type Target = {
-  opener: HTMLElement;
-  x: number;
-  y: number;
-  relative: boolean;
-  copy: (format: PathFormat) => Promise<void>;
+export type ContextMenuItem = {
+  label: string;
+  /** メニューを閉じ、フォーカスを戻した後に呼ぶ。 */
+  run: () => void;
 };
 
-export function usePathMenu() {
-  const [target, setTarget] = useState<Target | null>(null);
+export type ContextMenuTarget = {
+  label: string;
+  items: ContextMenuItem[];
+  /** 閉じたときにフォーカスを戻す要素。 */
+  returnFocus: HTMLElement;
+  x: number;
+  y: number;
+};
+
+type OpenOptions = {
+  /** メニューの読み上げ名。 */
+  label: string;
+  items: ContextMenuItem[];
+  /** 省略すると、イベントを受けた要素へ戻す。その要素がフォーカスを持てないときに指定する。 */
+  returnFocus?: HTMLElement;
+};
+
+/**
+ * ツリー、タブ、本文が共有するコンテキストメニュー。
+ *
+ * 項目は開いた時点のものを保持する。開いている間に表示中の文書が替わっても、別の対象を
+ * 操作しないためである。
+ */
+export function useContextMenu() {
+  const [target, setTarget] = useState<ContextMenuTarget | null>(null);
   const close = useCallback(() => setTarget(null), []);
   function open(
     event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>,
-    relative: boolean,
-    copy: Target["copy"],
+    { label, items, returnFocus = event.currentTarget }: OpenOptions,
   ) {
     event.preventDefault();
     event.stopPropagation();
-    const opener = event.currentTarget;
-    const rect = opener.getBoundingClientRect();
+    const rect = event.currentTarget.getBoundingClientRect();
     setTarget({
-      opener,
+      label,
+      items,
+      returnFocus,
       x: "clientX" in event ? event.clientX : rect.left,
       y: "clientY" in event ? event.clientY : rect.bottom,
-      relative,
-      copy,
     });
   }
   return {
     open,
+    /** 右クリックやキーを受けた要素とは別の位置に開く。 */
+    openAt: (next: ContextMenuTarget) => setTarget(next),
     menu:
       target &&
-      createPortal(<PathMenu target={target} onClose={close} />, document.body),
+      createPortal(
+        <ContextMenu target={target} onClose={close} />,
+        document.body,
+      ),
   };
 }
 
-export function isContextMenuKey(event: KeyboardEvent<HTMLElement>): boolean {
+export function isContextMenuKey(event: {
+  key: string;
+  shiftKey: boolean;
+}): boolean {
   return event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey);
 }
 
-function PathMenu({
+function ContextMenu({
   target,
   onClose,
 }: {
-  target: Target;
+  target: ContextMenuTarget;
   onClose: () => void;
 }) {
-  const messages = useMessages().pathCopy;
   const menu = useRef<HTMLDivElement>(null);
-  const id = `path-menu-${useId().replace(/[^a-zA-Z0-9-]/g, "")}`;
+  const id = `context-menu-${useId().replace(/[^a-zA-Z0-9-]/g, "")}`;
   const [position, setPosition] = useState({ x: target.x, y: target.y });
   useEffect(() => {
     const element = menu.current;
@@ -86,7 +109,7 @@ function PathMenu({
 
   function close() {
     onClose();
-    if (target.opener.isConnected) target.opener.focus();
+    if (target.returnFocus.isConnected) target.returnFocus.focus();
   }
   function keyDown(event: KeyboardEvent<HTMLDivElement>) {
     event.stopPropagation();
@@ -115,9 +138,6 @@ function PathMenu({
     }
     event.preventDefault();
   }
-  const formats: PathFormat[] = target.relative
-    ? ["absolute", "relative"]
-    : ["absolute"];
   return (
     <>
       <style>{`#${id} { left: ${position.x}px; top: ${position.y}px; }`}</style>
@@ -125,21 +145,23 @@ function PathMenu({
         ref={menu}
         id={id}
         role="menu"
-        aria-label={messages.menu}
-        className="path-menu"
+        aria-label={target.label}
+        className="context-menu"
         onKeyDown={keyDown}
+        // メニューの上での右クリックに、WebView2の既定のメニューを重ねない。
+        onContextMenu={(event) => event.preventDefault()}
       >
-        {formats.map((format) => (
+        {target.items.map((item) => (
           <button
-            key={format}
+            key={item.label}
             type="button"
             role="menuitem"
             onClick={() => {
               close();
-              void target.copy(format);
+              item.run();
             }}
           >
-            {messages[format]}
+            {item.label}
           </button>
         ))}
       </div>

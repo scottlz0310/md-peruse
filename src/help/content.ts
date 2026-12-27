@@ -123,11 +123,12 @@ export const HELP: Record<Language, HelpContent> = {
       },
       {
         id: "ai",
-        title: "文書の場所をAIへ渡す",
+        title: "文書の場所や内容をAIへ渡す",
         paragraphs: [
           "ツリーのファイル・フォルダー、または文書タブを右クリックし、「絶対パスをコピー」を選びます。フォーカスした対象ではShift+F10・メニューキーでも開けます。メニューの上下キーで選び、Enterでコピー、Escで閉じます。",
           "ワークスペース内では「ワークスペース相対パスをコピー」も選べます。loose tabは絶対パスだけです。引用符や改行を付けないプレーンテキストをコピーします。日本語と空白を保持し、相対パスは / 区切りです。",
           "右クリックした対象をコピーします。メニューを開くだけでは文書を開く・タブを切り替える・フォルダーを展開する操作は起きません。画面の「パスをコピーしました。」で成功を確認します。削除・移動された対象や使用中のクリップボードは失敗の理由を表示します。",
+          "本文を右クリックして「Markdownソースをコピー」を選ぶと、表示中の文書のファイル全体を、記法を保ったままコピーします。保存されている最新の内容を読み直し、改行も変えません。選択範囲があれば「コピー」、HTTP / HTTPSリンクの上では「リンクをコピー」も選べます。画像の上では、画像のコピーなどを行う標準のメニューが開きます。",
         ],
         example:
           "例：docs/設計.mdで相対パスをコピーし、AIへ「このリポジトリの docs/設計.md を読み、状態遷移を確認してください」と依頼します。別フォルダーの文書には絶対パスを使います。",
@@ -155,7 +156,7 @@ export const HELP: Record<Language, HelpContent> = {
       ["Alt+← / Alt+→", "戻る／進む"],
       ["Ctrl+B", "サイドバー表示切り替え"],
       ["Ctrl+= / Ctrl+- / Ctrl+0", "本文の拡大／縮小／リセット"],
-      ["Shift+F10 / メニューキー", "対象のパスコピーメニュー"],
+      ["Shift+F10 / メニューキー", "対象のメニュー（パスや本文のコピー）"],
       ["Esc", "検索・メニュー・ヘルプを閉じる"],
     ],
     diagram: {
@@ -269,11 +270,12 @@ export const HELP: Record<Language, HelpContent> = {
       },
       {
         id: "ai",
-        title: "Give AI a document's location",
+        title: "Give AI a document's location or content",
         paragraphs: [
           "Right-click a file or folder in the tree, or a document tab, and choose Copy absolute path. With focus on the target, Shift+F10 or the Menu key also opens the menu. Use Up / Down to select, Enter to copy and Esc to close.",
           "Inside the workspace, Copy workspace-relative path is also available. Loose tabs offer absolute paths only. The result is plain text without quotes or a newline. Japanese names and spaces are kept; relative paths use / separators.",
           "The right-clicked target is copied. Opening the menu does not open a document, switch tabs or expand a folder. Path copied. confirms success. Missing or moved targets and a busy clipboard display an error.",
+          "Right-click the document body and choose Copy Markdown source to copy the whole file with its Markdown syntax. The latest saved content is read again and its line endings are kept. Copy is also offered when text is selected, and Copy link on an HTTP or HTTPS link. Images open the standard menu, which can copy the image.",
         ],
         example:
           "Example: copy the relative path of docs/design.md and ask AI: ‘Read docs/design.md in this repository and check the state transitions.’ Use an absolute path for a document in another folder.",
@@ -301,7 +303,10 @@ export const HELP: Record<Language, HelpContent> = {
       ["Alt+← / Alt+→", "Back / forward"],
       ["Ctrl+B", "Toggle sidebar"],
       ["Ctrl+= / Ctrl+- / Ctrl+0", "Increase / decrease / reset text size"],
-      ["Shift+F10 / Menu key", "Open the target's path menu"],
+      [
+        "Shift+F10 / Menu key",
+        "Open the target's menu (copy paths or content)",
+      ],
       ["Esc", "Close search, a menu or help"],
     ],
     diagram: {

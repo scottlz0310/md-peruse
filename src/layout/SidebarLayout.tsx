@@ -1,5 +1,6 @@
 import {
   type KeyboardEvent,
+  type MouseEvent,
   type PointerEvent,
   type ReactNode,
   type Ref,
@@ -34,6 +35,8 @@ type Props = {
   children: ReactNode;
   /** プレビュー領域の要素。スクロール位置の読み書き（9.3）に使う。 */
   previewRef?: Ref<HTMLElement>;
+  /** プレビュー領域の右クリック、または `Shift+F10` とメニューキー。 */
+  onPreviewContextMenu?: (event: MouseEvent<HTMLElement>) => void;
 };
 
 /**
@@ -54,6 +57,7 @@ export function SidebarLayout({
   previewRef,
   previewHeader,
   previewLabelledBy,
+  onPreviewContextMenu,
 }: Props) {
   const messages = useMessages();
   const [width, setWidth] = useState(savedWidth);
@@ -161,6 +165,7 @@ export function SidebarLayout({
           className="preview-area"
           role={previewLabelledBy ? "tabpanel" : undefined}
           aria-labelledby={previewLabelledBy}
+          onContextMenu={onPreviewContextMenu}
         >
           {children}
         </main>

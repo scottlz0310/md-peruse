@@ -28,6 +28,7 @@ const RETRYABLE: Record<ErrorCode, boolean> = {
   fileNotFound: false,
   fileTooLarge: false,
   decodeFailed: false,
+  clipboardTextUnsupported: false,
   // 破損した設定は既定値へ戻して続行する。再読込しても壊れたままである。
   settingsCorrupted: false,
   // 書込みの失敗は変更の操作とは切り離して示す。操作をやり直す対象がない。

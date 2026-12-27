@@ -27,6 +27,10 @@ type Handlers = {
     path: string;
     format: string;
   }) => void | Promise<void>;
+  copySource?: (request: {
+    scopeId: string;
+    path: string;
+  }) => void | Promise<void>;
   scan: (path: string) => ScanResult | Promise<ScanResult>;
   read?: (path: string, scopeId: string) => FileContent | Promise<FileContent>;
   /** loose tabのスコープを閉じる要求（`close_loose_scope_command`）。 */
@@ -79,6 +83,10 @@ function mockBackend(handlers: Handlers) {
               request: { scopeId: string; path: string; format: string };
             }
           ).request,
+        );
+      if (command === "copy_source_command")
+        return handlers.copySource?.(
+          (payload as { request: { scopeId: string; path: string } }).request,
         );
       if (command === "get_workspace_command")
         return Promise.resolve(handlers.currentWorkspace?.() ?? null);
@@ -3253,6 +3261,113 @@ describe("App: パスコピーの結果", () => {
       { scopeId: "scope-1", path: "README.md", format: "absolute" },
     ]);
     expect(screen.queryByRole("tab")).toBeNull();
+  });
+});
+
+describe("App: 本文のコンテキストメニュー", () => {
+  async function openMenu(handlers: Partial<Handlers>) {
+    mockBackend({
+      scan: () => ROOT,
+      read: (path) => fileContent(path, "# 本文\n"),
+      ...handlers,
+    });
+    render(<App />);
+    await openReadme();
+    const body = await waitFor(() => {
+      const heading = document.querySelector(".markdown-body h1");
+      if (heading === null) throw new Error("本文がまだない");
+      return heading;
+    });
+    // 既定のメニューを止めたかは、`fireEvent` の戻り値（取り消されると偽）で分かる。
+    expect(fireEvent.contextMenu(body)).toBe(false);
+  }
+
+  test.each([false, true])(
+    "失敗=%s: 表示中の文書のソースをコピーし、結果を知らせる",
+    async (fail) => {
+      const requests: unknown[] = [];
+      await openMenu({
+        copySource: (request) => {
+          requests.push(request);
+          if (fail)
+            return Promise.reject({
+              code: "fileNotFound",
+              message: "ファイルが見つかりません。",
+              detail: null,
+            });
+        },
+      });
+      fireEvent.click(
+        screen.getByRole("menuitem", { name: "Markdownソースをコピー" }),
+      );
+      await waitFor(() =>
+        expect(
+          screen.getByText(
+            fail
+              ? "Markdownソースをコピーできませんでした。 ファイルが見つかりません。"
+              : "Markdownソースをコピーしました。",
+          ),
+        ).toBeTruthy(),
+      );
+      expect(requests).toEqual([{ scopeId: "scope-1", path: "README.md" }]);
+      expect(screen.queryByRole("menu")).toBeNull();
+    },
+  );
+
+  test("印刷を選ぶと印刷する", async () => {
+    let printed = 0;
+    const original = window.print;
+    window.print = () => {
+      printed += 1;
+    };
+    try {
+      await openMenu({});
+      fireEvent.click(screen.getByRole("menuitem", { name: "印刷..." }));
+      await waitFor(() => expect(printed).toBe(1));
+    } finally {
+      window.print = original;
+    }
+  });
+
+  test("失敗の通知は閉じるまで残り、閉じられる", async () => {
+    await openMenu({
+      copySource: () => Promise.reject({ message: "読めません。" }),
+    });
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "Markdownソースをコピー" }),
+    );
+    const notice = await screen.findByRole("alert");
+    // 本文の流れに入れると、途中まで読んだ位置からは見えない。
+    expect(screen.getByRole("tabpanel").contains(notice)).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "通知を閉じる" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test.each([
+    { key: "F10", shiftKey: true },
+    { key: "ContextMenu", shiftKey: false },
+  ])("フォーカスがなければ、%o で本文のメニューを開く", async (key) => {
+    await openMenu({});
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
+    expect(document.activeElement === document.body).toBe(true);
+
+    expect(fireEvent.keyDown(document.body, key)).toBe(false);
+    expect(screen.getByRole("menu", { name: "文書の操作" })).toBeTruthy();
+  });
+
+  test("文書を開いていなければ、メニューを出さない", async () => {
+    mockBackend({
+      scan: () => ROOT,
+      currentWorkspace: () => ({ scopeId: "scope-1", label: "docs" }),
+    });
+    render(<App />);
+    await screen.findByRole("treeitem", { name: "README.md" });
+    fireEvent.contextMenu(screen.getByRole("main"));
+    fireEvent.keyDown(document.body, { key: "F10", shiftKey: true });
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 });
 

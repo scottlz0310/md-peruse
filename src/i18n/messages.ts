@@ -25,6 +25,19 @@ export type Messages = {
     copied: string;
     failed: string;
   };
+  /** 本文のコンテキストメニュー。 */
+  documentMenu: {
+    menu: string;
+    copy: string;
+    copyLink: string;
+    copySource: string;
+    print: string;
+    sourceCopied: string;
+    sourceFailed: string;
+    copyFailed: string;
+  };
+  /** コピーの結果の通知を閉じるボタン。 */
+  closeCopyNotice: string;
   breadcrumbLabel: string;
   explorerLabel: string;
   sidebarWidthLabel: string;
@@ -108,6 +121,17 @@ const ja: Messages = {
     copied: "パスをコピーしました。",
     failed: "パスをコピーできませんでした。",
   },
+  documentMenu: {
+    menu: "文書の操作",
+    copy: "コピー",
+    copyLink: "リンクをコピー",
+    copySource: "Markdownソースをコピー",
+    print: "印刷...",
+    sourceCopied: "Markdownソースをコピーしました。",
+    sourceFailed: "Markdownソースをコピーできませんでした。",
+    copyFailed: "クリップボードへコピーできませんでした。",
+  },
+  closeCopyNotice: "通知を閉じる",
   welcome: "メニューの「ファイル」から「フォルダーを開く」を選んでください。",
   breadcrumbLabel: "パンくずリスト",
   explorerLabel: "エクスプローラー",
@@ -195,6 +219,17 @@ const en: Messages = {
     copied: "Path copied.",
     failed: "Could not copy the path.",
   },
+  documentMenu: {
+    menu: "Document actions",
+    copy: "Copy",
+    copyLink: "Copy link",
+    copySource: "Copy Markdown source",
+    print: "Print...",
+    sourceCopied: "Markdown source copied.",
+    sourceFailed: "Could not copy the Markdown source.",
+    copyFailed: "Could not copy to the clipboard.",
+  },
+  closeCopyNotice: "Close notification",
   welcome: 'Choose "Open Folder..." from the "File" menu.',
   breadcrumbLabel: "Breadcrumbs",
   explorerLabel: "Explorer",
