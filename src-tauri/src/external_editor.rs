@@ -17,6 +17,7 @@ use ts_rs::TS;
 use crate::i18n::Language;
 use crate::ipc::error::ErrorCode;
 use crate::ipc::types::{CopyPathFormat, OpenInEditorRequest};
+use crate::main_thread::{Task, on_main_thread};
 use crate::menu;
 use crate::open_folder;
 use crate::path_copy::{display_path, resolve_target};
@@ -319,16 +320,6 @@ pub fn unregister<R: Runtime>(app: &AppHandle<R>, id: &str) {
         store.unregister_editor(&path);
         true
     });
-}
-
-type Task = Box<dyn FnOnce() + Send>;
-
-/// メインスレッドでは、その場で実行される。ほかのスレッドからは順番待ちになる。
-fn on_main_thread<R: Runtime>(app: &AppHandle<R>) -> impl FnOnce(Task) {
-    // 失敗するのはイベントループが終わった後（終了処理中）であり、伝える相手がいない。
-    move |task| {
-        let _ = app.run_on_main_thread(task);
-    }
 }
 
 /// 登録を変え、対応表、メニュー、Frontendへ反映する。`change` は、変えたかどうかを返す。
