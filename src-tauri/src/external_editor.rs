@@ -87,7 +87,7 @@ pub struct ExternalEditors {
     presets: Vec<(Preset, PathBuf)>,
     registered: Mutex<Vec<Registered>>,
     issued: AtomicU64,
-    /// 設定の変更からFrontendへの通知までを、1件ずつ行うためのロック。追加（ダイアログの
+    /// 設定の変更から対応表の更新までを、1件ずつ行うためのロック。追加（ダイアログの
     /// スレッド）と解除（メインスレッド）が重なると、古い一覧が後から反映されうる。
     updating: Mutex<()>,
 }
@@ -302,7 +302,7 @@ fn register<R: Runtime>(
         name: description.unwrap_or_default(),
         path: text.to_owned(),
     };
-    update(app, |store, _| {
+    update(app, on_main_thread(app), |store, _| {
         store.register_editor(editor);
         true
     });
@@ -311,7 +311,7 @@ fn register<R: Runtime>(
 
 /// メニューで選ばれたエディターの登録を解除する。エディターそのものには触れない。
 pub fn unregister<R: Runtime>(app: &AppHandle<R>, id: &str) {
-    update(app, |store, editors| {
+    update(app, on_main_thread(app), |store, editors| {
         // 解除済みのIDなら何もしない。
         let Some(path) = editors.registered_path(id) else {
             return false;
@@ -321,9 +321,20 @@ pub fn unregister<R: Runtime>(app: &AppHandle<R>, id: &str) {
     });
 }
 
-/// 登録を変え、対応表、Frontend、メニューへ反映する。`change` は、変えたかどうかを返す。
+type Task = Box<dyn FnOnce() + Send>;
+
+/// メインスレッドでは、その場で実行される。ほかのスレッドからは順番待ちになる。
+fn on_main_thread<R: Runtime>(app: &AppHandle<R>) -> impl FnOnce(Task) {
+    // 失敗するのはイベントループが終わった後（終了処理中）であり、伝える相手がいない。
+    move |task| {
+        let _ = app.run_on_main_thread(task);
+    }
+}
+
+/// 登録を変え、対応表、メニュー、Frontendへ反映する。`change` は、変えたかどうかを返す。
 fn update<R: Runtime>(
     app: &AppHandle<R>,
+    schedule: impl FnOnce(Task),
     change: impl FnOnce(&SettingsStore, &ExternalEditors) -> bool,
 ) {
     let store = app.state::<SettingsStore>();
@@ -334,23 +345,23 @@ fn update<R: Runtime>(
             return;
         }
         editors.sync(&store.settings().external_editors);
-        emit_views(app, &editors);
     }
-    // メニューは組み直す時点の対応表を読むため、ロックの外でも、最後の組み直しは最新になる。
-    let menu_app = app.clone();
-    // 失敗するのはイベントループが終わった後（終了処理中）であり、伝える相手がいない。
-    let _ = app.run_on_main_thread(move || menu::refresh(&menu_app));
+    // 一覧は渡さず、実行する時点の対応表を読ませる。ほかのスレッドからの依頼は、後から始まった
+    // メインスレッドの変更に追い越されるため、ここで作った一覧は届く頃には古くなりうる。
+    let app = app.clone();
+    schedule(Box::new(move || {
+        menu::refresh(&app);
+        notify(&app);
+    }));
 }
 
 /// 現在のUI言語の一覧をFrontendへ送る。メモ帳の表示名は言語で変わる。
+///
+/// メインスレッドから呼ぶこと。ほかのスレッドから送ると、WebViewへ届く順序が入れ替わりうる。
 pub fn notify<R: Runtime>(app: &AppHandle<R>) {
-    let editors = app.state::<ExternalEditors>();
-    let _updating = editors.start_update();
-    emit_views(app, &editors);
-}
-
-fn emit_views<R: Runtime>(app: &AppHandle<R>, editors: &ExternalEditors) {
-    let editors = editors.views(app.state::<AppState>().language());
+    let editors = app
+        .state::<ExternalEditors>()
+        .views(app.state::<AppState>().language());
     // 送出の失敗は受け手（WebView）がいないときであり、伝える相手がいない。
     let _ = app.emit(
         EXTERNAL_EDITORS_CHANGED_EVENT,
@@ -767,9 +778,12 @@ mod tests {
         (app, received)
     }
 
-    /// 追加の反映が終わる前に解除しても、解除したエディターは一覧へ戻らない。
+    /// 追加と解除が重なっても、解除したエディターは一覧へ戻らない。
+    ///
+    /// 解除は、追加が対応表へ反映されるまで待つ。追加の通知はメインスレッドの順番待ちに入り、
+    /// 解除の通知より後に届くが、その時点の一覧を運ぶ。
     #[test]
-    fn unregistering_during_a_registration_takes_effect_after_it() {
+    fn a_late_notification_does_not_bring_back_an_unregistered_editor() {
         let temp = TempDir::new("concurrent");
         let (old, new) = (temp.file("old.exe"), temp.file("new.exe"));
         let (app, received) = app_with_editors();
@@ -778,27 +792,33 @@ mod tests {
 
         let (done, finished) = std::sync::mpsc::channel();
         let mut unregistering = None;
-        update(app.handle(), |store, _| {
-            store.register_editor(editor("", &new));
-            let (handle, id) = (app.handle().clone(), old_id.clone());
-            unregistering = Some(std::thread::spawn(move || {
-                unregister(&handle, &id);
-                done.send(()).unwrap();
-            }));
-            assert!(
-                finished
-                    .recv_timeout(std::time::Duration::from_millis(200))
-                    .is_err(),
-                "追加の反映中に、解除が割り込んだ"
-            );
-            true
-        });
+        let mut queued = None;
+        update(
+            app.handle(),
+            |task| queued = Some(task),
+            |store, _| {
+                store.register_editor(editor("", &new));
+                let (handle, id) = (app.handle().clone(), old_id.clone());
+                unregistering = Some(std::thread::spawn(move || {
+                    unregister(&handle, &id);
+                    done.send(()).unwrap();
+                }));
+                assert!(
+                    finished
+                        .recv_timeout(std::time::Duration::from_millis(200))
+                        .is_err(),
+                    "追加の反映中に、解除が割り込んだ"
+                );
+                true
+            },
+        );
         unregistering.unwrap().join().unwrap();
+        assert_eq!(names(received.lock().unwrap().last().unwrap()), ["new"]);
+        queued.unwrap()();
 
         let received = received.lock().unwrap();
-        let history: Vec<_> = received.iter().map(|views| names(views).len()).collect();
-        assert_eq!(history, [1, 2, 1]);
-        assert_eq!(names(received.last().unwrap()), ["new"]);
+        assert_eq!(received.len(), 3);
+        assert_eq!(names(&received[2]), ["new"], "古い一覧が後から届いた");
         let editors = app.state::<ExternalEditors>();
         assert_eq!(editors.resolve(&old_id), None);
         // メニューの項目は、この一覧から組み直す。
