@@ -5,7 +5,7 @@
  */
 export type ExternalEditorView = { 
 /**
- * 不透明なID。登録の一覧が変わると振り直し、以前のIDは拒否する。
+ * 不透明なID。登録している間は変わらず、解除した後は拒否する。
  */
 id: string, 
 /**

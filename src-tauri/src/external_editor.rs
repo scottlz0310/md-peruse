@@ -38,7 +38,7 @@ const MAX_NAME_CHARS: usize = 40;
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "../../src/types/generated/")]
 pub struct ExternalEditorView {
-    /// 不透明なID。登録の一覧が変わると振り直し、以前のIDは拒否する。
+    /// 不透明なID。登録している間は変わらず、解除した後は拒否する。
     pub id: String,
     /// 表示名。一覧の中で重複しない。
     pub name: String,
@@ -86,7 +86,10 @@ pub struct ExternalEditors {
     /// 見つかった定番のエディター。起動時に1度だけ調べる。
     presets: Vec<(Preset, PathBuf)>,
     registered: Mutex<Vec<Registered>>,
-    generation: AtomicU64,
+    issued: AtomicU64,
+    /// 設定の変更からFrontendへの通知までを、1件ずつ行うためのロック。追加（ダイアログの
+    /// スレッド）と解除（メインスレッド）が重なると、古い一覧が後から反映されうる。
+    updating: Mutex<()>,
 }
 
 impl ExternalEditors {
@@ -94,11 +97,17 @@ impl ExternalEditors {
     pub fn detect() -> Self {
         Self::with_presets(
             [
-                (Preset::Notepad, windows_api::notepad()),
-                (Preset::VsCode, windows_api::app_path("Code.exe")),
+                (
+                    Preset::Notepad,
+                    first_launchable(windows_api::notepad().into_iter()),
+                ),
+                (
+                    Preset::VsCode,
+                    first_launchable(windows_api::app_paths("Code.exe")),
+                ),
             ]
             .into_iter()
-            .filter_map(|(preset, path)| Some((preset, path.filter(|path| is_launchable(path))?)))
+            .filter_map(|(preset, path)| Some((preset, path?)))
             .collect(),
         )
     }
@@ -110,17 +119,29 @@ impl ExternalEditors {
         }
     }
 
-    /// 設定の一覧から対応表を作り直す。登録したエディターのIDはすべて振り直す。
+    /// 設定の一覧から対応表を作り直す。
+    ///
+    /// 残っているエディターのIDは引き継ぐ。振り直すと、別のエディターを追加した直後に、開いた
+    /// ままのメニューから選んだ項目が効かなくなる。
     pub fn sync(&self, editors: &[RegisteredEditor]) {
-        let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
-        *self.lock() = editors
+        let mut registered = self.lock();
+        let mut previous = std::mem::take(&mut *registered);
+        *registered = editors
             .iter()
             // 手で編集された設定が上限を超えていても、メニューを埋めない。
             .take(MAX_EXTERNAL_EDITORS)
-            .enumerate()
-            .map(|(index, editor)| Registered {
-                id: format!("registered-{generation}-{index}"),
-                editor: editor.clone(),
+            .map(|editor| {
+                let id = previous
+                    .iter()
+                    .position(|entry| entry.editor.path == editor.path)
+                    .map(|index| previous.swap_remove(index).id)
+                    .unwrap_or_else(|| {
+                        format!("registered-{}", self.issued.fetch_add(1, Ordering::SeqCst))
+                    });
+                Registered {
+                    id,
+                    editor: editor.clone(),
+                }
             })
             .collect();
     }
@@ -162,6 +183,12 @@ impl ExternalEditors {
             .iter()
             .find(|entry| entry.id == id)
             .map(|entry| entry.editor.path.clone())
+    }
+
+    fn start_update(&self) -> MutexGuard<'_, ()> {
+        self.updating
+            .lock()
+            .expect("外部エディターの更新のロックに失敗")
     }
 
     fn lock(&self) -> MutexGuard<'_, Vec<Registered>> {
@@ -234,6 +261,11 @@ fn is_launchable(path: &Path) -> bool {
         && path.is_file()
 }
 
+/// 候補のうち、最初に起動できるもの。移動や削除で無効になった登録は飛ばす。
+fn first_launchable(mut candidates: impl Iterator<Item = PathBuf>) -> Option<PathBuf> {
+    candidates.find(|path| is_launchable(path))
+}
+
 /// 実行ファイルを選ぶダイアログを開き、選ばれたものを登録する。
 pub fn pick_and_register<R: Runtime>(app: &AppHandle<R>) {
     let app = app.clone();
@@ -266,40 +298,59 @@ fn register<R: Runtime>(
         .to_str()
         .filter(|_| is_launchable(path))
         .ok_or(ErrorCode::EditorUnsupported)?;
-    app.state::<SettingsStore>()
-        .register_editor(RegisteredEditor {
-            name: description.unwrap_or_default(),
-            path: text.to_owned(),
-        });
-    publish(app);
+    let editor = RegisteredEditor {
+        name: description.unwrap_or_default(),
+        path: text.to_owned(),
+    };
+    update(app, |store, _| {
+        store.register_editor(editor);
+        true
+    });
     Ok(())
 }
 
 /// メニューで選ばれたエディターの登録を解除する。エディターそのものには触れない。
 pub fn unregister<R: Runtime>(app: &AppHandle<R>, id: &str) {
-    // 一覧が変わる前のメニューのIDは、別のエディターを指しうるため何もしない。
-    let Some(path) = app.state::<ExternalEditors>().registered_path(id) else {
-        return;
-    };
-    app.state::<SettingsStore>().unregister_editor(&path);
-    publish(app);
+    update(app, |store, editors| {
+        // 解除済みのIDなら何もしない。
+        let Some(path) = editors.registered_path(id) else {
+            return false;
+        };
+        store.unregister_editor(&path);
+        true
+    });
 }
 
-/// 登録の変化を、対応表、メニュー、Frontendへ反映する。
-fn publish<R: Runtime>(app: &AppHandle<R>) {
-    app.state::<ExternalEditors>()
-        .sync(&app.state::<SettingsStore>().settings().external_editors);
+/// 登録を変え、対応表、Frontend、メニューへ反映する。`change` は、変えたかどうかを返す。
+fn update<R: Runtime>(
+    app: &AppHandle<R>,
+    change: impl FnOnce(&SettingsStore, &ExternalEditors) -> bool,
+) {
+    let store = app.state::<SettingsStore>();
+    let editors = app.state::<ExternalEditors>();
+    {
+        let _updating = editors.start_update();
+        if !change(&store, &editors) {
+            return;
+        }
+        editors.sync(&store.settings().external_editors);
+        emit_views(app, &editors);
+    }
+    // メニューは組み直す時点の対応表を読むため、ロックの外でも、最後の組み直しは最新になる。
     let menu_app = app.clone();
     // 失敗するのはイベントループが終わった後（終了処理中）であり、伝える相手がいない。
     let _ = app.run_on_main_thread(move || menu::refresh(&menu_app));
-    notify(app);
 }
 
 /// 現在のUI言語の一覧をFrontendへ送る。メモ帳の表示名は言語で変わる。
 pub fn notify<R: Runtime>(app: &AppHandle<R>) {
-    let editors = app
-        .state::<ExternalEditors>()
-        .views(app.state::<AppState>().language());
+    let editors = app.state::<ExternalEditors>();
+    let _updating = editors.start_update();
+    emit_views(app, &editors);
+}
+
+fn emit_views<R: Runtime>(app: &AppHandle<R>, editors: &ExternalEditors) {
+    let editors = editors.views(app.state::<AppState>().language());
     // 送出の失敗は受け手（WebView）がいないときであり、伝える相手がいない。
     let _ = app.emit(
         EXTERNAL_EDITORS_CHANGED_EVENT,
@@ -366,14 +417,14 @@ mod windows_api {
         Some(PathBuf::from(OsString::from_wide(folder)).join("notepad.exe"))
     }
 
-    /// インストーラーが `App Paths` へ登録した実行ファイル。利用者ごとの登録を優先する。
-    pub fn app_path(executable: &str) -> Option<PathBuf> {
+    /// インストーラーが `App Paths` へ登録した実行ファイル。利用者ごとの登録を先に返す。
+    pub fn app_paths(executable: &str) -> impl Iterator<Item = PathBuf> {
         let key = HSTRING::from(format!(
             r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{executable}"
         ));
         [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE]
             .into_iter()
-            .find_map(|root| {
+            .filter_map(move |root| {
                 let mut buffer = [0u16; 1024];
                 let mut bytes = size_of_val(&buffer) as u32;
                 unsafe {
@@ -558,14 +609,22 @@ mod tests {
     }
 
     #[test]
-    fn ids_are_reissued_when_the_list_changes() {
+    fn ids_follow_the_editor_and_are_never_reused() {
         let editors = ExternalEditors::default();
         editors.sync(&[editor("a", Path::new(r"C:\a.exe"))]);
         let old = editors.views(Language::Ja)[0].id.clone();
         assert_eq!(editors.resolve(&old), Some(PathBuf::from(r"C:\a.exe")));
 
-        editors.sync(&[editor("b", Path::new(r"C:\b.exe"))]);
+        editors.sync(&[
+            editor("b", Path::new(r"C:\b.exe")),
+            editor("a", Path::new(r"C:\a.exe")),
+        ]);
+        assert_eq!(editors.resolve(&old), Some(PathBuf::from(r"C:\a.exe")));
 
+        editors.sync(&[editor("b", Path::new(r"C:\b.exe"))]);
+        assert_eq!(editors.resolve(&old), None);
+
+        editors.sync(&[editor("a", Path::new(r"C:\a.exe"))]);
         assert_eq!(editors.resolve(&old), None);
         assert_eq!(editors.resolve("unknown"), None);
     }
@@ -597,6 +656,19 @@ mod tests {
         assert!(!is_launchable(Path::new("notepad.exe")));
         fs::create_dir(temp.0.join("folder.exe")).unwrap();
         assert!(!is_launchable(&temp.0.join("folder.exe")));
+    }
+
+    #[test]
+    fn stale_candidates_are_skipped() {
+        let temp = TempDir::new("candidates");
+        let (missing, valid) = (temp.0.join("old/Code.exe"), temp.file("new/Code.exe"));
+        for (candidates, expected) in [
+            (vec![missing.clone(), valid.clone()], Some(valid)),
+            (vec![missing], None),
+            (vec![], None),
+        ] {
+            assert_eq!(first_launchable(candidates.into_iter()), expected);
+        }
     }
 
     /// 起動に渡るのは、解決した実行ファイルと、検証した文書の絶対パスだけである。
@@ -678,21 +750,70 @@ mod tests {
         );
     }
 
-    #[test]
-    fn registering_and_unregistering_notify_the_frontend() {
-        let temp = TempDir::new("register");
-        let exe = temp.file("editor.exe");
+    type Received = Arc<Mutex<Vec<Vec<ExternalEditorView>>>>;
+
+    fn app_with_editors() -> (tauri::App<tauri::test::MockRuntime>, Received) {
         let app = tauri::test::mock_app();
         app.manage(AppState::new(LanguagePreference::Ja));
         app.manage(SettingsStore::without_saving(Settings::default()));
         app.manage(crate::recent::RecentFolders::new());
         app.manage(ExternalEditors::default());
-        let received = Arc::new(Mutex::new(Vec::new()));
+        let received = Received::default();
         let seen = Arc::clone(&received);
         app.listen(EXTERNAL_EDITORS_CHANGED_EVENT, move |event| {
             let event: ExternalEditorsChangedEvent = serde_json::from_str(event.payload()).unwrap();
             seen.lock().unwrap().push(event.editors);
         });
+        (app, received)
+    }
+
+    /// 追加の反映が終わる前に解除しても、解除したエディターは一覧へ戻らない。
+    #[test]
+    fn unregistering_during_a_registration_takes_effect_after_it() {
+        let temp = TempDir::new("concurrent");
+        let (old, new) = (temp.file("old.exe"), temp.file("new.exe"));
+        let (app, received) = app_with_editors();
+        register(app.handle(), &old, None).unwrap();
+        let old_id = received.lock().unwrap()[0][0].id.clone();
+
+        let (done, finished) = std::sync::mpsc::channel();
+        let mut unregistering = None;
+        update(app.handle(), |store, _| {
+            store.register_editor(editor("", &new));
+            let (handle, id) = (app.handle().clone(), old_id.clone());
+            unregistering = Some(std::thread::spawn(move || {
+                unregister(&handle, &id);
+                done.send(()).unwrap();
+            }));
+            assert!(
+                finished
+                    .recv_timeout(std::time::Duration::from_millis(200))
+                    .is_err(),
+                "追加の反映中に、解除が割り込んだ"
+            );
+            true
+        });
+        unregistering.unwrap().join().unwrap();
+
+        let received = received.lock().unwrap();
+        let history: Vec<_> = received.iter().map(|views| names(views).len()).collect();
+        assert_eq!(history, [1, 2, 1]);
+        assert_eq!(names(received.last().unwrap()), ["new"]);
+        let editors = app.state::<ExternalEditors>();
+        assert_eq!(editors.resolve(&old_id), None);
+        // メニューの項目は、この一覧から組み直す。
+        assert_eq!(names(&editors.registered_views(Language::Ja)), ["new"]);
+        assert_eq!(
+            app.state::<SettingsStore>().settings().external_editors,
+            [editor("", &new)]
+        );
+    }
+
+    #[test]
+    fn registering_and_unregistering_notify_the_frontend() {
+        let temp = TempDir::new("register");
+        let exe = temp.file("editor.exe");
+        let (app, received) = app_with_editors();
 
         assert_eq!(
             register(app.handle(), &temp.file("run.bat"), None),
@@ -707,8 +828,8 @@ mod tests {
             received[0][0].id.clone()
         };
 
-        unregister(app.handle(), "registered-0-0");
-        assert_eq!(received.lock().unwrap().len(), 1, "古いIDでは解除しない");
+        unregister(app.handle(), "registered-unknown");
+        assert_eq!(received.lock().unwrap().len(), 1, "未知のIDでは解除しない");
 
         unregister(app.handle(), &id);
         assert!(received.lock().unwrap()[1].is_empty());
@@ -727,7 +848,10 @@ mod tests {
         let notepad = windows_api::notepad().expect("システムフォルダーを取得できない");
         assert!(is_launchable(&notepad), "{notepad:?}");
         assert!(windows_api::file_description(&notepad).is_some_and(|name| !name.is_empty()));
-        assert_eq!(windows_api::app_path("md-peruse-not-registered.exe"), None);
+        assert_eq!(
+            windows_api::app_paths("md-peruse-not-registered.exe").count(),
+            0
+        );
         assert_eq!(
             windows_api::file_description(Path::new(r"C:\md-peruse-missing.exe")),
             None
