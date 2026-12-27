@@ -5,9 +5,9 @@ Description,2,テキスト,,"md-peruseは、Windows向けの読み取り専用Ma
 
 外部のエディターで文書や画像を更新すると、表示へ反映されます。ファイルをドラッグ＆ドロップして開くこともできます。ダーク・ライトのテーマ、文字サイズの変更、文書内検索で、読みやすい表示へ調整できます。
 
-ツリーのファイルやフォルダー、文書タブの右クリックから、パスをコピーできます。「ファイル」→「印刷」（Ctrl+P）で、表示中の文書をWindows標準の印刷プレビューから印刷できます。「ヘルプ」→「使い方」には、図解と操作例つきの日英ガイドがあり、オフラインでも読めます。
+ツリーのファイルやフォルダー、文書タブの右クリックから、パスをコピーできます。本文の右クリックからは、Markdownソース全体をコピーできます。「ファイル」→「印刷」（Ctrl+P）で、表示中の文書をWindows標準の印刷プレビューから印刷できます。「ヘルプ」→「使い方」には、図解と操作例つきの日英ガイドがあり、オフラインでも読めます。
 
-本文を編集する機能はありません。編集には、お使いのエディターをご利用ください。
+本文を編集する機能はありません。編集するときは、本文・タブ・ツリーの右クリックから、メモ帳やVS Code、登録したエディターで文書を開けます。
 
 対応環境はWindowsのx64です。ARM64には対応していません。","md-peruse is a read-only Markdown viewer for Windows. It is built for rereading local Markdown documents such as design notes, READMEs, and research memos.
 
@@ -15,12 +15,12 @@ Open a folder and find documents from the tree on the left. Switch between docum
 
 When you update a document or an image in an external editor, the view is refreshed. You can also open files by dragging and dropping them. Dark and light themes, adjustable text size, and in-document search help you tune the view for comfortable reading.
 
-Right-click a file or folder in the tree, or a document tab, to copy its path. File > Print (Ctrl+P) prints the open document through the standard Windows print preview. Help > User Guide opens an illustrated guide with worked examples, in Japanese and English, that also works offline.
+Right-click a file or folder in the tree, or a document tab, to copy its path. Right-click the text to copy the entire Markdown source. File > Print (Ctrl+P) prints the open document through the standard Windows print preview. Help > User Guide opens an illustrated guide with worked examples, in Japanese and English, that also works offline.
 
-There is no feature for editing the text. Use your own editor for editing.
+There is no feature for editing the text. To edit a document, right-click the text, its tab, or the file in the tree to open it in Notepad, VS Code, or an editor you have added.
 
 Supported environment: Windows on x64. ARM64 is not supported."
-ReleaseNotes,3,テキスト,,表の罫線が表示されなかった問題を直しました。引用、コードブロック、チェックリスト、見出しなども、読みやすい一般的な Markdown の表示にしました。脚注のある長い文書でスクロールバーが2本出る問題も直し、図の描画には Mermaid 13 を使うようになりました。,"Fixed missing table borders. Quotes, code blocks, task lists, headings and more now look like standard Markdown. Also fixed a double scrollbar in long documents with footnotes, and updated diagram rendering to Mermaid 13."
+ReleaseNotes,3,テキスト,,右クリックから、文書を外部エディターで開けるようになりました。メモ帳とVS Code（インストール済みの場合）のほか、お使いのエディターを5件まで追加できます。本文の右クリックから、Markdownソース全体をコピーすることもできます。あわせて、本文の右クリックメニューを新しくし、コピーの結果は画面の右下に表示するようにしました。,"You can now open a document in an external editor from the right-click menu: Notepad, VS Code (if installed), or up to five editors you add. You can also right-click the text to copy the entire Markdown source. The right-click menu for the text has been redesigned, and copy results now appear at the bottom right of the window."
 Title,4,テキスト,,md-peruse,md-peruse
 ShortTitle,5,テキスト,,,
 SortTitle,6,テキスト,,,
