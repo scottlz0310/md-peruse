@@ -215,6 +215,7 @@ export default function App() {
   // Frontendの文言をそのまま表示する。
   const [copyResult, setCopyResult] = useState<CopyResult | null>(null);
   const closeCopyNotice = useCallback(() => setCopyResult(null), []);
+  const copyQueueRef = useRef<Promise<void>>(Promise.resolve());
   const [error, setError] = useState<string | null>(null);
   // Store向けカスタムイベントのために、文書の表示の結果を知らせたか（11.4）。Rust側が1セッションに
   // 1回だけにするが、文書を開き直すたびにIPCを呼ばないよう、ここでも1回にとどめる。
@@ -387,13 +388,29 @@ export default function App() {
 
   const documentMenu = useContextMenu();
 
-  /** コピーを行い、結果をライブ領域で知らせる。失敗は理由を添える。 */
-  async function notifyCopy(
+  /**
+   * コピーを行い、結果をライブ領域で知らせる。失敗は理由を添える。
+   *
+   * 前のコピーが終わってから始める。並行させると、先に操作した方が後から書き込み、
+   * クリップボードの内容も通知も、最後の操作のものでなくなる。
+   */
+  function notifyCopy(
     copy: () => Promise<void>,
     copied: string,
     failed: string,
   ) {
     setCopyResult(null);
+    copyQueueRef.current = copyQueueRef.current.then(() =>
+      runCopy(copy, copied, failed),
+    );
+    return copyQueueRef.current;
+  }
+
+  async function runCopy(
+    copy: () => Promise<void>,
+    copied: string,
+    failed: string,
+  ) {
     try {
       await copy();
       setCopyResult({ text: copied, failed: false });

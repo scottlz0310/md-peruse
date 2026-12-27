@@ -3314,6 +3314,44 @@ describe("App: 本文のコンテキストメニュー", () => {
     },
   );
 
+  test("続けてコピーすると、操作した順に行い、最後の操作の結果を示す", async () => {
+    const started: string[] = [];
+    let finishPath = () => {};
+    await openMenu({
+      copyPath: () => {
+        started.push("path");
+        return new Promise<void>((resolve) => {
+          finishPath = resolve;
+        });
+      },
+      copySource: () => {
+        started.push("source");
+        return Promise.reject({ message: "ファイルが見つかりません。" });
+      },
+    });
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    fireEvent.contextMenu(screen.getByRole("treeitem", { name: "README.md" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "絶対パスをコピー" }));
+    await waitFor(() => expect(started).toEqual(["path"]));
+
+    const body = document.querySelector(".markdown-body h1");
+    if (body === null) throw new Error("本文がない");
+    fireEvent.contextMenu(body);
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "Markdownソースをコピー" }),
+    );
+    // 並行して始めると、先に操作したパスが、後からクリップボードを上書きする。
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(started).toEqual(["path"]);
+
+    await act(async () => finishPath());
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "ファイルが見つかりません。",
+    );
+    expect(started).toEqual(["path", "source"]);
+    expect(screen.queryByText("パスをコピーしました。")).toBeNull();
+  });
+
   test("印刷を選ぶと印刷する", async () => {
     let printed = 0;
     const original = window.print;
