@@ -9,6 +9,7 @@ pub mod ipc;
 pub mod language;
 pub mod launch;
 pub mod limits;
+mod main_thread;
 pub mod menu;
 pub mod menu_command;
 pub mod natural_order;

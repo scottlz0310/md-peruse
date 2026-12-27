@@ -15,6 +15,7 @@ use std::thread;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::ipc::error::ErrorCode;
+use crate::main_thread::{Task, on_main_thread};
 use crate::menu;
 use crate::open_folder;
 use crate::settings::{RecentFolderView, RecentFoldersChangedEvent, recent_folder_label};
@@ -42,6 +43,8 @@ pub struct RecentFolders {
     entries: Mutex<Vec<Entry>>,
     /// 一覧を作り直した回数。IDへ含め、以前の一覧のIDを拒否できるようにする。
     generation: AtomicU64,
+    /// 設定の変更から対応表の更新までを、1件ずつ行うためのロック。
+    updating: Mutex<()>,
 }
 
 impl RecentFolders {
@@ -92,36 +95,51 @@ impl RecentFolders {
     }
 }
 
-/// 設定の一覧が変わったあとに、対応表、メニュー、Frontendへ反映する。
+/// 設定の一覧を変え、対応表、メニュー、Frontendへ反映する。
 ///
-/// メニューはメインスレッドで組み直す。開く処理は別のスレッドから呼ばれるため、そこで
-/// メニューを直接触らない。
-pub fn publish<R: Runtime>(app: &AppHandle<R>) {
+/// 開いたフォルダーの記録と、開けなかったフォルダーの取り除きは、別のスレッドで重なりうる。
+/// 設定の変更から対応表の更新までを1件ずつ行わないと、先に読んだ古い一覧が後から反映される。
+fn update<R: Runtime>(
+    app: &AppHandle<R>,
+    schedule: impl FnOnce(Task),
+    change: impl FnOnce(&SettingsStore),
+) {
+    let store = app.state::<SettingsStore>();
     let recents = app.state::<RecentFolders>();
-    recents.sync(&app.state::<SettingsStore>().settings().recent_folders);
-    let menu_app = app.clone();
-    // 失敗するのはイベントループが終わった後（終了処理中）であり、伝える相手がいない。
-    let _ = app.run_on_main_thread(move || menu::refresh(&menu_app));
-    // 送出の失敗は受け手（WebView）がいないときであり、伝える相手がいない。
-    let _ = app.emit(
-        RECENT_FOLDERS_CHANGED_EVENT,
-        RecentFoldersChangedEvent {
-            folders: recents.views(),
-        },
-    );
+    {
+        let _updating = recents
+            .updating
+            .lock()
+            .expect("最近使ったフォルダーの更新のロックに失敗");
+        change(&store);
+        recents.sync(&store.settings().recent_folders);
+    }
+    // 一覧は渡さず、実行する時点の対応表を読ませる。順番待ちの間に別の変更が反映されると、
+    // ここで作った一覧は届く頃には古くなりうる。
+    let app = app.clone();
+    schedule(Box::new(move || {
+        menu::refresh(&app);
+        let folders = app.state::<RecentFolders>().views();
+        // 送出の失敗は受け手（WebView）がいないときであり、伝える相手がいない。
+        let _ = app.emit(
+            RECENT_FOLDERS_CHANGED_EVENT,
+            RecentFoldersChangedEvent { folders },
+        );
+    }));
 }
 
 /// ワークスペースを開いたことを記録する。`path` は `WorkspaceRoot::path` の正規化済みパス。
 pub fn record_opened<R: Runtime>(app: &AppHandle<R>, path: &Path) {
-    app.state::<SettingsStore>()
-        .record_opened_workspace(&path.to_string_lossy());
-    publish(app);
+    update(app, on_main_thread(app), |store| {
+        store.record_opened_workspace(&path.to_string_lossy());
+    });
 }
 
 /// 開けなかったフォルダーを、最近使ったフォルダーと最後のワークスペースから取り除く。
 pub fn forget<R: Runtime>(app: &AppHandle<R>, path: &str) {
-    app.state::<SettingsStore>().forget_workspace(path);
-    publish(app);
+    update(app, on_main_thread(app), |store| {
+        store.forget_workspace(path);
+    });
 }
 
 /// 一覧の項目をワークスペースとして開く。
@@ -257,7 +275,7 @@ mod tests {
         fs::create_dir(&folder).unwrap();
         let app = app_with(vec![canonical(&folder)]);
         let stale = app.state::<RecentFolders>().views()[0].id.clone();
-        publish(app.handle());
+        record_opened(app.handle(), &folder);
 
         for id in ["nothing", "C:\\Windows", stale.as_str()] {
             assert_eq!(
@@ -293,18 +311,65 @@ mod tests {
 
     /// 一覧が変わると、対応表を作り直し、Frontendへ新しい一覧を通知する。
     #[test]
-    fn publishing_reissues_ids_and_notifies() {
+    fn a_change_reissues_ids_and_notifies() {
         let app = app_with(vec!["C:\\a".to_owned()]);
         let changed = collect(&app, RECENT_FOLDERS_CHANGED_EVENT);
         let before = app.state::<RecentFolders>().views()[0].id.clone();
 
-        publish(app.handle());
+        record_opened(app.handle(), Path::new("C:\\a"));
 
         let after = app.state::<RecentFolders>().views()[0].id.clone();
         assert_ne!(before, after);
         let changed = changed.lock().unwrap();
         assert_eq!(changed.len(), 1);
         assert!(changed[0].contains(&after), "{}", changed[0]);
+    }
+
+    /// 開いた記録の反映中に別の項目を外しても、外した項目は戻らず、開いた項目も残る。開いた側の
+    /// 通知が後から届いても同じである。
+    #[test]
+    fn overlapping_changes_do_not_bring_back_a_forgotten_folder() {
+        let app = app_with(paths(&["C:\\gone"]));
+        let changed = collect(&app, RECENT_FOLDERS_CHANGED_EVENT);
+
+        let (done, finished) = std::sync::mpsc::channel();
+        let mut forgetting = None;
+        let mut queued = None;
+        update(
+            app.handle(),
+            |task| queued = Some(task),
+            |store| {
+                store.record_opened_workspace("C:\\opened");
+                let handle = app.handle().clone();
+                forgetting = Some(thread::spawn(move || {
+                    forget(&handle, "C:\\gone");
+                    done.send(()).unwrap();
+                }));
+                assert!(
+                    finished
+                        .recv_timeout(std::time::Duration::from_millis(200))
+                        .is_err(),
+                    "記録の反映中に、取り除きが割り込んだ"
+                );
+            },
+        );
+        forgetting.unwrap().join().unwrap();
+        queued.unwrap()();
+
+        let recents = app.state::<RecentFolders>();
+        let views = recents.views();
+        assert_eq!(views.len(), 1);
+        assert_eq!(recents.resolve(&views[0].id).as_deref(), Some("C:\\opened"));
+        assert_eq!(
+            app.state::<SettingsStore>().settings().recent_folders,
+            ["C:\\opened"]
+        );
+        let changed = changed.lock().unwrap();
+        assert_eq!(changed.len(), 2);
+        for payload in changed.iter() {
+            assert!(!payload.contains("gone"), "古い一覧が届いた: {payload}");
+            assert!(payload.contains(&views[0].id), "{payload}");
+        }
     }
 
     /// 一覧の並びのまま、IDと表示名を持つ。表示名は末尾2コンポーネントに限る。
