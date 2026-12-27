@@ -1,4 +1,5 @@
 import {
+  Fragment,
   type KeyboardEvent,
   type MouseEvent,
   useCallback,
@@ -11,6 +12,8 @@ import { createPortal } from "react-dom";
 
 export type ContextMenuItem = {
   label: string;
+  /** 前の項目との間に区切り線を置く。 */
+  separated?: boolean;
   /** メニューを閉じ、フォーカスを戻した後に呼ぶ。 */
   run: () => void;
 };
@@ -152,17 +155,19 @@ function ContextMenu({
         onContextMenu={(event) => event.preventDefault()}
       >
         {target.items.map((item) => (
-          <button
-            key={item.label}
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              close();
-              item.run();
-            }}
-          >
-            {item.label}
-          </button>
+          <Fragment key={item.label}>
+            {item.separated && <hr />}
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                close();
+                item.run();
+              }}
+            >
+              {item.label}
+            </button>
+          </Fragment>
         ))}
       </div>
     </>

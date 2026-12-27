@@ -251,6 +251,7 @@ mod tests {
         let app = app();
         // フォルダーを開くにはSettingsStoreと最近使ったフォルダーが要る。
         app.manage(crate::recent::RecentFolders::new());
+        app.manage(crate::external_editor::ExternalEditors::default());
         app.manage(crate::settings_store::SettingsStore::without_saving(
             crate::settings::Settings::default(),
         ));

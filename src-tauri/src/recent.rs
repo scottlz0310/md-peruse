@@ -203,6 +203,7 @@ mod tests {
         let recents = RecentFolders::new();
         recents.sync(&recent_folders);
         app.manage(recents);
+        app.manage(crate::external_editor::ExternalEditors::default());
         app.manage(SettingsStore::without_saving(Settings {
             recent_folders,
             ..Settings::default()

@@ -16,6 +16,7 @@
 ### Added
 
 - 本文の右クリックメニューから、表示中の文書のMarkdownソース全体をクリップボードへコピーできる。記法と改行は変えない（[#402](https://github.com/scottlz0310/md-peruse/issues/402)）。
+- 本文、タブ、ツリーのMarkdownファイルの右クリックメニューから、文書を外部エディターで開ける。メモ帳と、インストール済みのVS Codeを最初から出し、「ファイル」→「外部エディター」でほかのエディターを5件まで登録できる（[#401](https://github.com/scottlz0310/md-peruse/issues/401)）。
 
 ### Changed
 

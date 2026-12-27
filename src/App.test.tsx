@@ -59,6 +59,12 @@ type Handlers = {
   openRecent?: (id: string) => void | Promise<void>;
   /** 準備が済んだ知らせ（`frontend_ready_command`）。Rustが保留したファイルを開く契機。 */
   onFrontendReady?: () => void | Promise<void>;
+  /** 外部エディターで開く要求（`open_in_editor_command`）。 */
+  openInEditor?: (request: {
+    scopeId: string;
+    path: string;
+    editorId: string;
+  }) => void | Promise<void>;
   /** 文書の表示結果の通知（`report_open_result_command`。Store向けカスタムイベントの発火点）。 */
   reportOpen?: (result: string) => void;
 };
@@ -70,6 +76,7 @@ const UI_SETTINGS: UiSettings = {
   sidebarVisible: true,
   fontScalePercent: 100,
   recentFolders: [],
+  externalEditors: [],
 };
 
 /** Rust側のcommandを差し替え、eventを模擬できるようにする。 */
@@ -81,6 +88,14 @@ function mockBackend(handlers: Handlers) {
           (
             payload as {
               request: { scopeId: string; path: string; format: string };
+            }
+          ).request,
+        );
+      if (command === "open_in_editor_command")
+        return handlers.openInEditor?.(
+          (
+            payload as {
+              request: { scopeId: string; path: string; editorId: string };
             }
           ).request,
         );
@@ -3261,6 +3276,88 @@ describe("App: パスコピーの結果", () => {
       { scopeId: "scope-1", path: "README.md", format: "absolute" },
     ]);
     expect(screen.queryByRole("tab")).toBeNull();
+  });
+});
+
+describe("App: 外部エディターで開く", () => {
+  const EDITORS = [
+    { id: "notepad", name: "メモ帳" },
+    { id: "registered-1-0", name: "Sakura" },
+  ];
+
+  /** 本文、タブ、ツリーの項目の順に返す。 */
+  async function openDocument(handlers: Partial<Handlers>) {
+    mockBackend({
+      scan: () => ROOT,
+      read: (path) => fileContent(path, "# 本文\n"),
+      ui: { externalEditors: EDITORS },
+      ...handlers,
+    });
+    render(<App />);
+    await openReadme();
+    const body = await waitFor(() => {
+      const heading = document.querySelector(".markdown-body h1");
+      if (heading === null) throw new Error("本文がまだない");
+      return heading;
+    });
+    return {
+      本文: body,
+      タブ: screen.getByRole("tab"),
+      ツリー: screen.getByRole("treeitem", { name: "README.md" }),
+    };
+  }
+
+  test.each(["本文", "タブ", "ツリー"] as const)(
+    "%sのメニューから、選んだエディターのIDと文書を渡す",
+    async (place) => {
+      const requests: unknown[] = [];
+      const targets = await openDocument({
+        openInEditor: (request) => {
+          requests.push(request);
+        },
+      });
+      fireEvent.contextMenu(targets[place]);
+      expect(
+        within(screen.getByRole("menu")).getAllByRole("separator"),
+      ).toHaveLength(1);
+      fireEvent.click(screen.getByRole("menuitem", { name: "Sakuraで開く" }));
+      await waitFor(() =>
+        expect(requests).toEqual([
+          { scopeId: "scope-1", path: "README.md", editorId: "registered-1-0" },
+        ]),
+      );
+      expect(screen.queryByRole("alert")).toBeNull();
+    },
+  );
+
+  test("開けなければ、理由を知らせる", async () => {
+    const targets = await openDocument({
+      openInEditor: () =>
+        Promise.reject({
+          code: "editorNotFound",
+          message: "エディターが見つかりません。",
+          detail: null,
+        }),
+    });
+    fireEvent.contextMenu(targets.本文);
+    fireEvent.click(screen.getByRole("menuitem", { name: "メモ帳で開く" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "外部エディターで開けませんでした。 エディターが見つかりません。",
+    );
+  });
+
+  test("一覧の変化を、次に開くメニューへ反映する", async () => {
+    const targets = await openDocument({});
+    await act(() =>
+      emit("external-editors-changed", {
+        editors: [{ id: "notepad", name: "Notepad" }],
+      }),
+    );
+    fireEvent.contextMenu(targets.本文);
+    expect(
+      screen.getByRole("menuitem", { name: "Notepadで開く" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Sakuraで開く" })).toBeNull();
   });
 });
 

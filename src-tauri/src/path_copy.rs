@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::ipc::error::ErrorCode;
 use crate::ipc::types::{CopyPathFormat, CopyPathRequest};
@@ -19,11 +19,8 @@ pub fn copy_path(
         .ok_or(ErrorCode::WorkspaceNotFound)?
 }
 
-fn resolve_text(
-    root: &WorkspaceRoot,
-    path: &str,
-    format: CopyPathFormat,
-) -> Result<String, ErrorCode> {
+/// ツリーとタブが示せる対象（フォルダーとMarkdownファイル）だけを、絶対パスへ解決する。
+pub(crate) fn resolve_target(root: &WorkspaceRoot, path: &str) -> Result<PathBuf, ErrorCode> {
     let absolute = root.resolve(path).map_err(|error| match error {
         ResolveError::Rejected(PathRejection::Malformed) => ErrorCode::PathRejected,
         ResolveError::Rejected(PathRejection::Outside) => ErrorCode::PathOutsideWorkspace,
@@ -35,6 +32,15 @@ fn resolve_text(
     if !absolute.is_dir() && !crate::file_kind::is_markdown_path(&absolute.to_string_lossy()) {
         return Err(ErrorCode::PathRejected);
     }
+    Ok(absolute)
+}
+
+fn resolve_text(
+    root: &WorkspaceRoot,
+    path: &str,
+    format: CopyPathFormat,
+) -> Result<String, ErrorCode> {
+    let absolute = resolve_target(root, path)?;
     match format {
         CopyPathFormat::Absolute => Ok(display_path(&absolute)),
         CopyPathFormat::Relative => Ok(if path.is_empty() {
@@ -45,7 +51,8 @@ fn resolve_text(
     }
 }
 
-fn display_path(path: &Path) -> String {
+/// 他のアプリへ渡せる形にする。拡張長パス（`\\?\`）を受け付けないアプリがある。
+pub(crate) fn display_path(path: &Path) -> String {
     let text = path.to_string_lossy();
     if let Some(unc) = text.strip_prefix(r"\\?\UNC\") {
         format!(r"\\{unc}")

@@ -1,6 +1,6 @@
 # プライバシーポリシー / Privacy Policy
 
-最終更新日 / Last updated: 2026-10-04
+最終更新日 / Last updated: 2026-12-28
 
 - [日本語](#日本語)
 - [English](#english)
@@ -50,6 +50,7 @@ Microsoft Store から配布された版に限り、本アプリは、次の 5 �
 - 表示の設定: 配色テーマ、表示言語、サイドバーの幅と表示状態、文字サイズ
 - ウィンドウの位置、大きさ、最大化の状態
 - 最近開いたフォルダー（最大 10 件）と、最後に開いたフォルダーの場所（パス）
+- あなたが登録した外部エディター（最大 5 件）の名前と、実行ファイルの場所（パス）
 
 Markdown と画像のファイルは、読み取るだけで、書き換えません。診断用のログファイルは、作りません。
 
@@ -58,6 +59,10 @@ Markdown と画像のファイルは、読み取るだけで、書き換えま�
 ### 外部のリンク
 
 Markdown 内のリンクを、あなたが明示的に開いたときだけ、既定のブラウザーへ渡します。リンク先のサイトは、そのサイトのポリシーに従います。本アプリが、リンク先やリモートの画像を、自動で読み込むことはありません。
+
+### 外部エディター
+
+あなたが右クリックメニューで外部エディターを選んだときだけ、そのエディターを起動し、文書の場所（パス）を渡します。文書の内容は渡しません。エディターによる情報の取り扱いは、そのエディターのポリシーに従います。
 
 ### 子どものプライバシー
 
@@ -116,6 +121,7 @@ The app stores the following settings in the app-specific area of your Windows u
 - Display settings: color theme, display language, sidebar width and visibility, text size
 - Window position, size, and maximized state
 - Recently opened folders (up to 10) and the location (path) of the last opened folder
+- Names and program file locations (paths) of the external editors you add (up to 5)
 
 The app only reads your Markdown and image files and never modifies them. It does not create diagnostic log files.
 
@@ -124,6 +130,10 @@ Uninstalling the app also removes these settings.
 ### External links
 
 The app hands a link in a Markdown file to your default browser only when you explicitly open it. The linked site is governed by its own policy. The app never loads linked pages or remote images automatically.
+
+### External editors
+
+Only when you choose an external editor from the right-click menu, the app starts that editor and passes it the location (path) of the document. The app does not pass the document contents. The editor is governed by its own policy.
 
 ### Children's privacy
 

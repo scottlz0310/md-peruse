@@ -10,6 +10,8 @@ import {
 } from "../state/tab-set";
 import { TabBar, tabElementId } from "./TabBar";
 
+const EDITORS = [{ id: "notepad", name: "メモ帳" }];
+
 /** a.md（固定）、b.md（固定）、c.md（プレビュー）。b.md がアクティブ。 */
 function sampleSet(): TabSet {
   let set = EMPTY_TAB_SET;
@@ -39,6 +41,8 @@ function mount(set = sampleSet()) {
   };
   render(
     <TabBar
+      editors={EDITORS}
+      onOpenInEditor={() => {}}
       onCopyPath={async (scope, path, format) => {
         calls.copied.push([scope, path, format]);
       }}
@@ -129,6 +133,8 @@ describe("TabBar: アクティブなタブを見える位置へ動かす（9.1�
   });
 
   const props = {
+    editors: EDITORS,
+    onOpenInEditor: () => {},
     onCopyPath: async () => {},
     onActivate: () => {},
     onClose: () => {},
@@ -199,6 +205,8 @@ describe("TabBar: UI言語（10.5）", () => {
     render(
       <LanguageProvider language={language}>
         <TabBar
+          editors={EDITORS}
+          onOpenInEditor={() => {}}
           onCopyPath={async () => {}}
           set={sampleSet()}
           onActivate={() => {}}
@@ -232,8 +240,10 @@ describe("TabBar: パスコピー", () => {
     }).set;
     const calls = mount(set);
     fireEvent.keyDown(tab("外部.md"), { key: "ContextMenu" });
-    expect(screen.getAllByRole("menuitem")).toHaveLength(1);
-    fireEvent.click(screen.getByRole("menuitem"));
+    expect(
+      screen.getAllByRole("menuitem").map((entry) => entry.textContent),
+    ).toEqual(["絶対パスをコピー", "メモ帳で開く"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "絶対パスをコピー" }));
     expect(calls.copied).toEqual([["outside", "外部.md", "absolute"]]);
   });
 });

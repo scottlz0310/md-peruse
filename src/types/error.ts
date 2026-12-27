@@ -13,6 +13,7 @@ const RETRYABLE: Record<ErrorCode, boolean> = {
   fileAccessDenied: true,
   fileLocked: true,
   clipboardWriteFailed: true,
+  editorLaunchFailed: true,
   // 取りこぼしや監視停止は、再取得で回復しうる。
   watcherOverflow: true,
   watcherStopped: true,
@@ -29,6 +30,8 @@ const RETRYABLE: Record<ErrorCode, boolean> = {
   fileTooLarge: false,
   decodeFailed: false,
   clipboardTextUnsupported: false,
+  editorNotFound: false,
+  editorUnsupported: false,
   // 破損した設定は既定値へ戻して続行する。再読込しても壊れたままである。
   settingsCorrupted: false,
   // 書込みの失敗は変更の操作とは切り離して示す。操作をやり直す対象がない。

@@ -772,12 +772,18 @@ body {
   text-align: start;
   font: inherit;
 }
+.context-menu hr {
+  width: 100%;
+  margin: 0.25rem 0;
+  border: 0;
+  border-top: 1px solid var(--color-border);
+}
 .context-menu button:focus-visible,
 .context-menu button:hover {
   background: var(--color-border);
 }
 
-.copy-notice {
+.action-notice {
   position: fixed;
   z-index: 10;
   right: 1.5rem;
@@ -793,11 +799,11 @@ body {
   color: var(--color-fg);
   box-shadow: 0 4px 16px #0003;
 }
-.copy-notice p {
+.action-notice p {
   margin: 0;
   overflow-wrap: anywhere;
 }
-.copy-notice button {
+.action-notice button {
   border: 0;
   background: transparent;
   color: inherit;
@@ -852,7 +858,7 @@ body {
   .breadcrumb,
   .find-bar,
   .context-menu,
-  .copy-notice,
+  .action-notice,
   .drag-overlay,
   dialog,
   .preview-area > [role="alert"],

@@ -10,6 +10,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::external_editor::ExternalEditorView;
 use crate::i18n::{Language, LanguagePreference};
 
 /// 設定ファイルのスキーマ版。
@@ -27,6 +28,9 @@ pub const SETTINGS_FILE_NAME: &str = "settings.json";
 ///
 /// メニューへ一覧を並べる用途であり、これ以上は選ぶより開き直すほうが速い。
 pub const MAX_RECENT_FOLDERS: usize = 10;
+
+/// 登録できる外部エディターの件数。右クリックメニューへ直接並べるため、長くなりすぎない数に抑える。
+pub const MAX_EXTERNAL_EDITORS: usize = 5;
 
 /// サイドバー幅の既定値（px）。
 ///
@@ -95,6 +99,16 @@ pub struct WindowPlacement {
     pub maximized: bool,
 }
 
+/// 利用者が登録した外部エディター。
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RegisteredEditor {
+    /// 登録時に実行ファイルから得た説明。得られなければ空で、表示にはファイル名を使う。
+    pub name: String,
+    /// 実行ファイルの絶対パス。Frontendへ渡さない（7.1）。
+    pub path: String,
+}
+
 /// 設定ファイルの内容。
 ///
 /// `serde(default)` により、欠落したキーは既定値で埋める。`deny_unknown_fields` を
@@ -121,6 +135,8 @@ pub struct Settings {
     ///
     /// 通常タブ、loose tab、選択中ファイル、スクロール位置は復元しない。
     pub last_workspace: Option<String>,
+    /// 登録した外部エディター。登録した順に並べる。
+    pub external_editors: Vec<RegisteredEditor>,
 }
 
 impl Default for Settings {
@@ -135,6 +151,7 @@ impl Default for Settings {
             window: None,
             recent_folders: Vec::new(),
             last_workspace: None,
+            external_editors: Vec::new(),
         }
     }
 }
@@ -176,6 +193,8 @@ pub struct UiSettings {
     pub font_scale_percent: u16,
     /// 新しいものが先頭。最大 `MAX_RECENT_FOLDERS` 件。
     pub recent_folders: Vec<RecentFolderView>,
+    /// 文書を開ける外部エディター。以後の変化は `external-editors-changed` で通知する。
+    pub external_editors: Vec<ExternalEditorView>,
 }
 
 /// Frontendから届く設定の変更。指定したものだけを変える。
@@ -247,6 +266,26 @@ pub fn remove_recent_folder(history: &[String], path: &str) -> Vec<String> {
         .collect()
 }
 
+/// 外部エディターを1件加えた一覧を返す。
+///
+/// 同じ実行ファイルは増やさず、名前だけを新しくする。上限に達していれば加えない。
+pub fn add_external_editor(
+    editors: &[RegisteredEditor],
+    added: RegisteredEditor,
+) -> Vec<RegisteredEditor> {
+    let mut next = editors.to_vec();
+    // Windowsのパスは大文字と小文字を区別しない。
+    if let Some(existing) = next
+        .iter_mut()
+        .find(|editor| editor.path.to_lowercase() == added.path.to_lowercase())
+    {
+        existing.name = added.name;
+    } else if next.len() < MAX_EXTERNAL_EDITORS {
+        next.push(added);
+    }
+    next
+}
+
 /// 最近使ったフォルダーの一覧が変わったことを運ぶ通知（Tauri event `recent-folders-changed`）。
 ///
 /// 一覧は新しいものが先頭。IDは一覧を作り直すたびに振り直すため、Frontendは受け取った一覧で
@@ -296,6 +335,7 @@ mod tests {
             "\"fontScalePercent\"",
             "\"recentFolders\"",
             "\"lastWorkspace\"",
+            "\"externalEditors\"",
         ] {
             assert!(json.contains(key), "欠けているキー: {key}");
         }
@@ -349,6 +389,25 @@ mod tests {
                 "入力: {path}"
             );
         }
+    }
+
+    #[test]
+    fn external_editors_are_added_once_and_up_to_the_limit() {
+        let editor = |name: &str, path: &str| RegisteredEditor {
+            name: name.to_owned(),
+            path: path.to_owned(),
+        };
+        let list = add_external_editor(&[editor("a", r"C:\a.exe")], editor("b", r"C:\b.exe"));
+        assert_eq!(list, [editor("a", r"C:\a.exe"), editor("b", r"C:\b.exe")]);
+        assert_eq!(
+            add_external_editor(&list, editor("新", r"c:\A.EXE")),
+            [editor("新", r"C:\a.exe"), editor("b", r"C:\b.exe")]
+        );
+
+        let full: Vec<_> = (0..MAX_EXTERNAL_EDITORS)
+            .map(|n| editor("x", &format!(r"C:\{n}.exe")))
+            .collect();
+        assert_eq!(add_external_editor(&full, editor("y", r"C:\y.exe")), full);
     }
 
     /// 上限を超えた分を古いものから捨てることを固定する。

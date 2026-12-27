@@ -36,8 +36,13 @@ export type Messages = {
     sourceFailed: string;
     copyFailed: string;
   };
-  /** コピーの結果の通知を閉じるボタン。 */
-  closeCopyNotice: string;
+  /** 外部エディターで開く項目と、その失敗。 */
+  externalEditor: {
+    openWith: (name: string) => string;
+    failed: string;
+  };
+  /** 操作の結果の通知を閉じるボタン。 */
+  closeActionNotice: string;
   breadcrumbLabel: string;
   explorerLabel: string;
   sidebarWidthLabel: string;
@@ -131,7 +136,11 @@ const ja: Messages = {
     sourceFailed: "Markdownソースをコピーできませんでした。",
     copyFailed: "クリップボードへコピーできませんでした。",
   },
-  closeCopyNotice: "通知を閉じる",
+  externalEditor: {
+    openWith: (name) => `${name}で開く`,
+    failed: "外部エディターで開けませんでした。",
+  },
+  closeActionNotice: "通知を閉じる",
   welcome: "メニューの「ファイル」から「フォルダーを開く」を選んでください。",
   breadcrumbLabel: "パンくずリスト",
   explorerLabel: "エクスプローラー",
@@ -229,7 +238,11 @@ const en: Messages = {
     sourceFailed: "Could not copy the Markdown source.",
     copyFailed: "Could not copy to the clipboard.",
   },
-  closeCopyNotice: "Close notification",
+  externalEditor: {
+    openWith: (name) => `Open with ${name}`,
+    failed: "Could not open in the external editor.",
+  },
+  closeActionNotice: "Close notification",
   welcome: 'Choose "Open Folder..." from the "File" menu.',
   breadcrumbLabel: "Breadcrumbs",
   explorerLabel: "Explorer",

@@ -6,11 +6,13 @@ import {
   useRef,
 } from "react";
 import { isContextMenuKey, useContextMenu } from "../context-menu/ContextMenu";
+import { editorItems } from "../context-menu/editor-items";
 import { pathMenu } from "../context-menu/path-items";
 import { useMessages } from "../i18n/LanguageContext";
 import { useResizeObserver } from "../layout/use-resize-observer";
 import { type TabSet, tabTitle } from "../state/tab-set";
 import type { CopyPathFormat } from "../types/generated/CopyPathFormat";
+import type { ExternalEditorView } from "../types/generated/ExternalEditorView";
 
 type Props = {
   set: TabSet;
@@ -19,6 +21,8 @@ type Props = {
     path: string,
     format: CopyPathFormat,
   ) => Promise<void>;
+  editors: readonly ExternalEditorView[];
+  onOpenInEditor: (scopeId: string, path: string, editorId: string) => void;
   onActivate: (tabId: string) => void;
   onClose: (tabId: string) => void;
   /** プレビュータブを固定する（タブのダブルクリック）。 */
@@ -38,7 +42,15 @@ export function tabElementId(tabId: string): string {
  * 中クリックと閉じるボタンでタブを閉じる。幅に収まらないタブは横にスクロールし、
  * アクティブなタブは、変わったときと幅が変わったときに、見える位置へ動かす。
  */
-export function TabBar({ set, onActivate, onClose, onPin, onCopyPath }: Props) {
+export function TabBar({
+  set,
+  onActivate,
+  onClose,
+  onPin,
+  onCopyPath,
+  editors,
+  onOpenInEditor,
+}: Props) {
   const messages = useMessages();
   const contextMenu = useContextMenu();
   const list = useRef<HTMLDivElement>(null);
@@ -98,8 +110,13 @@ export function TabBar({ set, onActivate, onClose, onPin, onCopyPath }: Props) {
           ) =>
             contextMenu.open(
               event,
-              pathMenu(messages.pathCopy, tab.rootLabel === null, (format) =>
-                onCopyPath(tab.scopeId, tab.path, format),
+              pathMenu(
+                messages.pathCopy,
+                tab.rootLabel === null,
+                (format) => onCopyPath(tab.scopeId, tab.path, format),
+                editorItems(messages.externalEditor, editors, (editorId) =>
+                  onOpenInEditor(tab.scopeId, tab.path, editorId),
+                ),
               ),
             );
           return (

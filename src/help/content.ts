@@ -134,10 +134,18 @@ export const HELP: Record<Language, HelpContent> = {
           "例：docs/設計.mdで相対パスをコピーし、AIへ「このリポジトリの docs/設計.md を読み、状態遷移を確認してください」と依頼します。別フォルダーの文書には絶対パスを使います。",
       },
       {
+        id: "editor",
+        title: "外部エディターで開く",
+        paragraphs: [
+          "本文、文書タブ、ツリーのMarkdownファイルを右クリックし、「メモ帳で開く」などを選ぶと、その文書を外部エディターで開きます。VS Codeは、インストールされていれば表示します。エディターで保存した内容は、自動で表示に反映します。",
+          "ほかのエディターは、「ファイル」→「外部エディター」→「エディターを追加...」で実行ファイル（.exe）を選ぶと、右クリックメニューに並びます。5件まで登録できます。不要になったら、同じメニューの「登録を解除」を選びます。エディター自体は削除されません。",
+        ],
+      },
+      {
         id: "troubleshooting",
         title: "制約・読込エラーへの対処",
         paragraphs: [
-          "本文の編集はできません。外部の画像は読み込みません。相対リンクや画像はワークスペース、またはloose tabの所在フォルダーの境界内に限ります。境界外のリンク先は関連付けやドロップで別のタブとして開いてください。",
+          "本文の編集はできません。編集には外部エディターを使ってください。外部の画像は読み込みません。相対リンクや画像はワークスペース、またはloose tabの所在フォルダーの境界内に限ります。境界外のリンク先は関連付けやドロップで別のタブとして開いてください。",
           "読込エラーはファイルの実在・権限・他のアプリのロックを確認し、必要に応じて再読み込みします。本文はUTF-8、またはBOM付きUTF-16で保存してください。10 MiBを超えるMarkdownは開けません。",
           "文書全体を描画できない場合は表示された理由を確認し、外部エディターで構文や文書サイズを見直します。図・数式・画像だけのエラーは、その要素を確認してください。",
           "このヘルプは「ヘルプ」→「使い方」からいつでも開けます。アプリと同じバージョンの内容を同梱し、ネットワークから取得しません。外部リンクやStoreの更新には接続が必要です。",
@@ -281,10 +289,18 @@ export const HELP: Record<Language, HelpContent> = {
           "Example: copy the relative path of docs/design.md and ask AI: ‘Read docs/design.md in this repository and check the state transitions.’ Use an absolute path for a document in another folder.",
       },
       {
+        id: "editor",
+        title: "Open in an external editor",
+        paragraphs: [
+          "Right-click the document body, a document tab or a Markdown file in the tree, and choose an item such as Open with Notepad. VS Code is listed when it is installed. Changes saved in the editor appear automatically.",
+          "To add another editor, choose File → External Editors → Add Editor... and select its program file (.exe). It then appears in the right-click menus. You can add up to five. To take one off the list, choose Remove in the same menu; the editor itself is not deleted.",
+        ],
+      },
+      {
         id: "troubleshooting",
         title: "Limits and troubleshooting",
         paragraphs: [
-          "You cannot edit document text. Remote images are not loaded. Relative links and images must stay within the workspace or the containing folder of a loose tab. Open a document outside that boundary through a file association or by dropping it into a separate tab.",
+          "You cannot edit document text; use an external editor. Remote images are not loaded. Relative links and images must stay within the workspace or the containing folder of a loose tab. Open a document outside that boundary through a file association or by dropping it into a separate tab.",
           "For read errors, check that the file exists, you have permission and no other app is locking it. Reload after fixing the cause. Save text as UTF-8 or UTF-16 with a BOM. Markdown files larger than 10 MiB cannot be opened.",
           "If the whole document cannot render, check the displayed reason and review its syntax or size in an external editor. If only a diagram, formula or image fails, check that element.",
           "Open this guide at any time with Help → User Guide. It is bundled with the same app version and is not fetched from the network. External links and Store updates need a connection.",

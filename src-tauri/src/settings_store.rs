@@ -19,10 +19,12 @@ use std::sync::{Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crate::external_editor::ExternalEditorView;
 use crate::i18n::{Language, LanguagePreference};
 use crate::settings::{
-    RecentFolderView, SCHEMA_VERSION, SETTINGS_FILE_NAME, Settings, ThemePreference, UiSettings,
-    UiSettingsUpdate, WindowPlacement, push_recent_folder, remove_recent_folder,
+    RecentFolderView, RegisteredEditor, SCHEMA_VERSION, SETTINGS_FILE_NAME, Settings,
+    ThemePreference, UiSettings, UiSettingsUpdate, WindowPlacement, add_external_editor,
+    push_recent_folder, remove_recent_folder,
 };
 
 /// 変更から書込みまで待つ時間。
@@ -105,6 +107,7 @@ impl SettingsStore {
         &self,
         effective_language: Language,
         recent_folders: Vec<RecentFolderView>,
+        external_editors: Vec<ExternalEditorView>,
     ) -> UiSettings {
         let settings = self.lock();
         UiSettings {
@@ -114,6 +117,7 @@ impl SettingsStore {
             sidebar_visible: settings.sidebar_visible,
             font_scale_percent: settings.font_scale_percent,
             recent_folders,
+            external_editors,
         }
     }
 
@@ -169,6 +173,22 @@ impl SettingsStore {
     /// 最近使ったフォルダーには残す。
     pub fn clear_last_workspace(&self) {
         self.modify(|settings| settings.last_workspace = None);
+    }
+
+    /// 外部エディターを登録し、書込みを予約する。
+    pub fn register_editor(&self, editor: RegisteredEditor) {
+        self.modify(|settings| {
+            settings.external_editors = add_external_editor(&settings.external_editors, editor);
+        });
+    }
+
+    /// 外部エディターの登録を解除し、書込みを予約する。
+    pub fn unregister_editor(&self, path: &str) {
+        self.modify(|settings| {
+            settings
+                .external_editors
+                .retain(|editor| editor.path != path)
+        });
     }
 
     /// ウィンドウの位置とサイズを反映し、書込みを予約する。値が変わらなければ書かない。
@@ -362,6 +382,7 @@ impl Drop for Writer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::external_editor::ExternalEditors;
     use crate::i18n::LanguagePreference;
     use crate::settings::DEFAULT_SIDEBAR_WIDTH;
     use std::sync::Arc;
@@ -625,16 +646,21 @@ mod tests {
         let dir = TempDir::new("projection");
         fs::write(
             dir.settings_file(),
-            br#"{"schemaVersion":1,"language":"ja","sidebarWidth":350,"recentFolders":["C:\\Users\\hidden\\docs"],"lastWorkspace":"C:\\Users\\hidden\\docs"}"#,
+            br#"{"schemaVersion":1,"language":"ja","sidebarWidth":350,"recentFolders":["C:\\Users\\hidden\\docs"],"lastWorkspace":"C:\\Users\\hidden\\docs","externalEditors":[{"name":"Editor","path":"C:\\Users\\hidden\\editor.exe"}]}"#,
         )
         .unwrap();
         let (store, _) = open(&dir, WRITE_DEBOUNCE);
+        let editors = ExternalEditors::default();
+        editors.sync(&store.settings().external_editors);
+        let editors = editors.views(Language::Ja);
+        assert_eq!(editors[0].name, "Editor");
         let view = RecentFolderView {
             id: "recent-0-0".to_owned(),
             label: "hidden\\docs".to_owned(),
         };
 
-        let ui = store.ui_settings(Language::Ja, vec![view.clone()]);
+        let ui = store.ui_settings(Language::Ja, vec![view.clone()], editors.clone());
+        assert_eq!(ui.external_editors, editors);
         assert_eq!(ui.language, LanguagePreference::Ja);
         assert_eq!(ui.effective_language, Language::Ja);
         assert_eq!(ui.sidebar_width, 350);

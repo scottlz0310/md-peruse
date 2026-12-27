@@ -1,6 +1,7 @@
 pub mod clipboard;
 pub mod drag_drop;
 pub mod drop;
+pub mod external_editor;
 pub mod file_kind;
 pub mod i18n;
 pub mod image;
@@ -31,6 +32,7 @@ pub mod watch_runtime;
 pub mod webview_keys;
 pub mod window_placement;
 
+use external_editor::ExternalEditors;
 use ipc::error::ErrorCode;
 use recent::RecentFolders;
 use settings_store::{LoadOutcome, SettingsStore};
@@ -74,6 +76,7 @@ pub fn run() {
             ipc::commands::get_ui_settings_command,
             ipc::commands::get_workspace_command,
             ipc::commands::issue_image_resources_command,
+            ipc::commands::open_in_editor_command,
             ipc::commands::open_recent_folder_command,
             ipc::commands::read_file_command,
             ipc::commands::report_open_result_command,
@@ -115,8 +118,11 @@ fn setup(app: &mut tauri::App, launched_by_association: bool) -> tauri::Result<(
     let recents = RecentFolders::new();
     recents.sync(&settings.recent_folders);
     let recent_folders = recents.views();
+    let editors = ExternalEditors::detect();
+    editors.sync(&settings.external_editors);
     app.manage(AppState::new(settings.language));
     app.manage(recents);
+    app.manage(editors);
     app.manage(store);
     // Store向けカスタムイベントのうち、プロセスの起動で記録するもの（11.4）。
     app.manage(Telemetry::for_this_process());
@@ -130,6 +136,7 @@ fn setup(app: &mut tauri::App, launched_by_association: bool) -> tauri::Result<(
         settings.theme,
         settings.language,
         &recent_folders,
+        &app.state::<ExternalEditors>().registered_views(language),
     )?)?;
 
     let config = app
