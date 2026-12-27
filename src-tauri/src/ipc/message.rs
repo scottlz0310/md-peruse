@@ -66,6 +66,9 @@ fn japanese(code: ErrorCode) -> &'static str {
         ErrorCode::ClipboardWriteFailed => {
             "クリップボードへ書き込めません。他のアプリの使用が終わってから再実行してください。"
         }
+        ErrorCode::ClipboardTextUnsupported => {
+            "NUL文字を含むため、クリップボードへコピーできません。"
+        }
     }
 }
 
@@ -102,6 +105,9 @@ fn english(code: ErrorCode) -> &'static str {
         ErrorCode::ClipboardWriteFailed => {
             "Cannot write to the clipboard. Try again after other apps finish using it."
         }
+        ErrorCode::ClipboardTextUnsupported => {
+            "Cannot copy to the clipboard because the text contains a NUL character."
+        }
     }
 }
 
@@ -113,7 +119,7 @@ mod tests {
     ///
     /// `message` の `match` は列挙の漏れをコンパイラが検出するが、この一覧そのものの
     /// 漏れは検出できない。`ErrorCode` を増やしたときはここへも足す。
-    const ALL_CODES: [ErrorCode; 21] = [
+    const ALL_CODES: [ErrorCode; 22] = [
         ErrorCode::WorkspaceAccessDenied,
         ErrorCode::WorkspaceNotFound,
         ErrorCode::PathOutsideWorkspace,
@@ -135,6 +141,7 @@ mod tests {
         ErrorCode::SettingsSaveFailed,
         ErrorCode::RecentFolderNotFound,
         ErrorCode::ClipboardWriteFailed,
+        ErrorCode::ClipboardTextUnsupported,
     ];
 
     #[test]

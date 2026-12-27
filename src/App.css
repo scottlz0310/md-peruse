@@ -752,7 +752,7 @@ body {
   overflow-wrap: anywhere;
 }
 
-.path-menu {
+.context-menu {
   position: fixed;
   z-index: 20;
   display: grid;
@@ -764,7 +764,7 @@ body {
   color: var(--color-fg);
   box-shadow: 0 4px 16px #0003;
 }
-.path-menu button {
+.context-menu button {
   padding: 0.5rem 0.8rem;
   border: 0;
   background: transparent;
@@ -772,15 +772,42 @@ body {
   text-align: start;
   font: inherit;
 }
-.path-menu button:focus-visible,
-.path-menu button:hover {
+.context-menu button:focus-visible,
+.context-menu button:hover {
   background: var(--color-border);
+}
+
+.copy-notice {
+  position: fixed;
+  z-index: 10;
+  right: 1.5rem;
+  bottom: 1.5rem;
+  display: flex;
+  gap: 0.5rem;
+  align-items: start;
+  max-width: min(30rem, calc(100vw - 3rem));
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.4rem;
+  background: var(--color-bg);
+  color: var(--color-fg);
+  box-shadow: 0 4px 16px #0003;
+}
+.copy-notice p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.copy-notice button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
 }
 
 /*
  * 印刷（10.7）。アクティブな文書の全文を、白地に黒の配色と固定の文字サイズで出す。
  * 画面のテーマ、本文の拡大率、サイドバーの表示状態、スクロール位置には依存させない。
- * 右クリックの「印刷」も同じ規則を使うため、印刷専用の経路には頼らず、CSSで完結させる。
+ * 本文の外の右クリックに出る標準のメニューの「印刷」も同じ規則を使うため、印刷専用の経路には頼らず、CSSで完結させる。
  * このブロックは配色の規則より後ろに置く。同じ詳細度で、後の規則が勝つためである。
  */
 @media print {
@@ -824,7 +851,8 @@ body {
   .tab-bar,
   .breadcrumb,
   .find-bar,
-  .path-menu,
+  .context-menu,
+  .copy-notice,
   .drag-overlay,
   dialog,
   .preview-area > [role="alert"],

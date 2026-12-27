@@ -1,3 +1,4 @@
+pub mod clipboard;
 pub mod drag_drop;
 pub mod drop;
 pub mod file_kind;
@@ -19,6 +20,7 @@ pub mod recent;
 pub mod scan;
 pub mod settings;
 pub mod settings_store;
+pub mod source_copy;
 pub mod startup;
 pub mod startup_failure;
 pub mod state;
@@ -67,6 +69,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             ipc::commands::close_loose_scope_command,
             ipc::commands::copy_path_command,
+            ipc::commands::copy_source_command,
             ipc::commands::frontend_ready_command,
             ipc::commands::get_ui_settings_command,
             ipc::commands::get_workspace_command,

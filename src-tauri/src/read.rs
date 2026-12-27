@@ -71,14 +71,31 @@ impl From<ResolveError> for ReadError {
 /// 境界の外を指していれば読まない。返す `FileContent.path` は要求と同じ相対パスであり、
 /// ネイティブ絶対パスは含めない。
 pub fn read_file(root: &WorkspaceRoot, relative: &str) -> Result<FileContent, ReadError> {
+    let source = read_source(root, relative)?;
+    Ok(FileContent {
+        path: relative.to_owned(),
+        text: normalize_newlines(source.text),
+        encoding: source.encoding,
+        byte_size: source.byte_size,
+    })
+}
+
+/// デコードしただけの本文。改行はファイルのままで、BOMは含まない。
+pub struct Source {
+    pub text: String,
+    pub encoding: TextEncoding,
+    pub byte_size: u32,
+}
+
+/// ワークスペース内のファイルを1件、改行を変えずに読み込む。検証は `read_file` と同じである。
+pub fn read_source(root: &WorkspaceRoot, relative: &str) -> Result<Source, ReadError> {
     let file = root.open_file(relative)?;
     let bytes = read_bytes(file)?;
     // 上限の判定を通っているため `u32` へ収まる。
     let byte_size = u32::try_from(bytes.len()).expect("上限を超えたバイト列が読込を通った");
     let (text, encoding) = decode(&bytes)?;
-    Ok(FileContent {
-        path: relative.to_owned(),
-        text: normalize_newlines(text),
+    Ok(Source {
+        text,
         encoding,
         byte_size,
     })

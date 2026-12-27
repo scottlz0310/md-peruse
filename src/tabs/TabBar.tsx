@@ -1,19 +1,23 @@
-import { type KeyboardEvent, useCallback, useEffect, useRef } from "react";
+import {
+  type KeyboardEvent,
+  type MouseEvent,
+  useCallback,
+  useEffect,
+  useRef,
+} from "react";
+import { isContextMenuKey, useContextMenu } from "../context-menu/ContextMenu";
+import { pathMenu } from "../context-menu/path-items";
 import { useMessages } from "../i18n/LanguageContext";
 import { useResizeObserver } from "../layout/use-resize-observer";
-import {
-  isContextMenuKey,
-  type PathFormat,
-  usePathMenu,
-} from "../path-menu/PathMenu";
 import { type TabSet, tabTitle } from "../state/tab-set";
+import type { CopyPathFormat } from "../types/generated/CopyPathFormat";
 
 type Props = {
   set: TabSet;
   onCopyPath: (
     scopeId: string,
     path: string,
-    format: PathFormat,
+    format: CopyPathFormat,
   ) => Promise<void>;
   onActivate: (tabId: string) => void;
   onClose: (tabId: string) => void;
@@ -36,7 +40,7 @@ export function tabElementId(tabId: string): string {
  */
 export function TabBar({ set, onActivate, onClose, onPin, onCopyPath }: Props) {
   const messages = useMessages();
-  const pathMenu = usePathMenu();
+  const contextMenu = useContextMenu();
   const list = useRef<HTMLDivElement>(null);
   const elements = useRef(new Map<string, HTMLDivElement>());
 
@@ -89,6 +93,15 @@ export function TabBar({ set, onActivate, onClose, onPin, onCopyPath }: Props) {
       >
         {set.tabs.map((tab, index) => {
           const active = tab.tabId === set.activeTabId;
+          const openMenu = (
+            event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>,
+          ) =>
+            contextMenu.open(
+              event,
+              pathMenu(messages.pathCopy, tab.rootLabel === null, (format) =>
+                onCopyPath(tab.scopeId, tab.path, format),
+              ),
+            );
           return (
             <div
               key={tab.tabId}
@@ -109,16 +122,9 @@ export function TabBar({ set, onActivate, onClose, onPin, onCopyPath }: Props) {
                 event.preventDefault();
                 onClose(tab.tabId);
               }}
-              onContextMenu={(event) =>
-                pathMenu.open(event, tab.rootLabel === null, (format) =>
-                  onCopyPath(tab.scopeId, tab.path, format),
-                )
-              }
+              onContextMenu={openMenu}
               onKeyDown={(event) => {
-                if (isContextMenuKey(event))
-                  pathMenu.open(event, tab.rootLabel === null, (format) =>
-                    onCopyPath(tab.scopeId, tab.path, format),
-                  );
+                if (isContextMenuKey(event)) openMenu(event);
                 else onKeyDown(event, index);
               }}
             >
@@ -143,7 +149,7 @@ export function TabBar({ set, onActivate, onClose, onPin, onCopyPath }: Props) {
           );
         })}
       </div>
-      {pathMenu.menu}
+      {contextMenu.menu}
     </>
   );
 }

@@ -55,10 +55,14 @@ test("目次から対象見出しへ移動し、閉じた後は元の要素へ�
   document.body.append(opener);
   opener.focus();
   const result = render(<HelpDialog language="ja" onClose={() => {}} />);
-  const heading = screen.getByRole("heading", { name: /文書の場所をAIへ渡す/ });
+  const heading = screen.getByRole("heading", {
+    name: /文書の場所や内容をAIへ渡す/,
+  });
   const scroll = mock(() => {});
   heading.scrollIntoView = scroll;
-  fireEvent.click(screen.getByRole("button", { name: "文書の場所をAIへ渡す" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "文書の場所や内容をAIへ渡す" }),
+  );
   expect(scroll).toHaveBeenCalledTimes(1);
   expect(document.activeElement).toBe(heading);
   result.unmount();

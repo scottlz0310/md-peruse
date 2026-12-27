@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { PathFormat } from "../path-menu/PathMenu";
+import type { CopyPathFormat } from "../types/generated/CopyPathFormat";
 import type { FileContent } from "../types/generated/FileContent";
 import type { ImageResource } from "../types/generated/ImageResource";
 import type { OpenMdResult } from "../types/generated/OpenMdResult";
@@ -137,9 +137,14 @@ export function openRecentFolder(id: string): Promise<void> {
 export function copyPath(
   scopeId: string,
   path: string,
-  format: PathFormat,
+  format: CopyPathFormat,
 ): Promise<void> {
   return invoke<void>("copy_path_command", {
     request: { scopeId, path, format },
   });
+}
+
+/** ファイルのソースを、改行を変えずにクリップボードへ書き込む。本文はRust側が読み直す。 */
+export function copySource(scopeId: string, path: string): Promise<void> {
+  return invoke<void>("copy_source_command", { request: { scopeId, path } });
 }
