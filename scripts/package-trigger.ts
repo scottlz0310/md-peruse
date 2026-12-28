@@ -6,20 +6,27 @@
 
 import { appendFileSync } from "node:fs";
 
-/** 変更があれば、必ず Package を動かすファイル。末尾が `/` のものは、その下のすべて。 */
+/**
+ * 変更があれば、必ず Package を動かすファイル。末尾が `/` のものは、その下のすべて。
+ * 梱包だけが使い、ほかのジョブでは壊れても気づけないものを並べる。
+ */
 const PACKAGE_PATHS = [
   ".github/workflows/package.yml",
+  "assets/wide-logo.png",
   "mise.toml",
   "packaging/",
   "scripts/build-msix.ps1",
   "scripts/check-symbols.ps1",
   "scripts/generate-wide-logo.ps1",
   "scripts/pack-msixupload.ps1",
+  // check:icons は、コミットされているアイコンだけを照合するため、削除を検出しない。
+  "src-tauri/icons/",
 ];
 
 export interface ManifestSources {
   packageJson: string;
   cargoToml: string;
+  tauriConf: string;
 }
 
 function winappVersion(packageJson: string): string {
@@ -40,6 +47,10 @@ function releaseProfile(cargoToml: string): unknown {
   return manifest.profile?.release;
 }
 
+function beforeBuildCommand(tauriConf: string): unknown {
+  return JSON.parse(tauriConf).build?.beforeBuildCommand;
+}
+
 /** Package を動かす理由を返す。空なら動かさない。 */
 export function findPackageReasons(
   changedPaths: readonly string[],
@@ -51,7 +62,7 @@ export function findPackageReasons(
       target.endsWith("/") ? path.startsWith(target) : path === target,
     ),
   );
-  // 依存の更新で頻繁に変わるファイルは、MSIX の生成に関わる値だけを比べる。
+  // 依存やアプリの版の更新で頻繁に変わるファイルは、MSIX の生成に関わる値だけを比べる。
   if (winappVersion(before.packageJson) !== winappVersion(after.packageJson)) {
     reasons.push("package.json の @microsoft/winappcli");
   }
@@ -62,6 +73,15 @@ export function findPackageReasons(
     )
   ) {
     reasons.push("src-tauri/Cargo.toml の [profile.release]");
+  }
+  // tauri build だけが実行するコマンドで、ほかのジョブは通らない。
+  if (
+    !Bun.deepEquals(
+      beforeBuildCommand(before.tauriConf),
+      beforeBuildCommand(after.tauriConf),
+    )
+  ) {
+    reasons.push("src-tauri/tauri.conf.json の beforeBuildCommand");
   }
   return reasons;
 }
@@ -84,6 +104,7 @@ if (import.meta.main) {
   const sources = (commit: string): ManifestSources => ({
     packageJson: git("show", `${commit}:package.json`),
     cargoToml: git("show", `${commit}:src-tauri/Cargo.toml`),
+    tauriConf: git("show", `${commit}:src-tauri/tauri.conf.json`),
   });
   // --no-renames: 対象のフォルダーから外へ移したファイルも、元のパスで拾う。
   const changedPaths = git(
