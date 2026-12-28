@@ -13,6 +13,9 @@
     だけなので、内側のMSIXのバイト列は、WACKを通したものと同一である。作成後に、内側のMSIXの
     SHA-256 が元のファイルと一致することを検査し、食い違えば失敗する。
 
+    包む前に、PDB が、MSIX の中の実行ファイルと対になり、md-peruse 自身の関数の名前と行番号を
+    含むことを、check-symbols.ps1 で検査する（Issue #272）。
+
     構成:
       md-peruse_<version>_x64.msixupload（実体はZIP）
       ├── md-peruse_<version>_x64.msix    ← winapp の出力そのもの
@@ -83,6 +86,17 @@ function Get-StreamHash([System.IO.Stream]$Stream) {
 
 try {
     New-Item -ItemType Directory -Path $staging -Force | Out-Null
+
+    # ビルドの出力ではなく、実際に配る MSIX の中の実行ファイルと突き合わせる。
+    $exePath = Join-Path $staging 'md-peruse.exe'
+    $msixZip = [System.IO.Compression.ZipFile]::OpenRead($msix.FullName)
+    try {
+        $exeEntry = $msixZip.GetEntry('md-peruse.exe')
+        if (-not $exeEntry) { throw "MSIX に md-peruse.exe がありません: $($msix.Name)" }
+        [System.IO.Compression.ZipFileExtensions]::ExtractToFile($exeEntry, $exePath)
+    }
+    finally { $msixZip.Dispose() }
+    & (Join-Path $PSScriptRoot 'check-symbols.ps1') -ExePath $exePath -PdbPath $PdbPath
 
     Write-Host "==> シンボルファイルの作成: $symbolEntryName ($(Split-Path $PdbPath -Leaf))"
     $symbolPath = Join-Path $staging $symbolEntryName
