@@ -25,7 +25,7 @@ jobs:
 
       - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
-          version: 2026.12.17
+          version: 2026.12.18
 
       - name: 依存関係をインストール
         run: bun install --frozen-lockfile
@@ -67,7 +67,7 @@ jobs:
 
       - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
-          version: 2026.12.17
+          version: 2026.12.18
 
       - name: 依存関係をインストール
         run: bun install --frozen-lockfile
@@ -151,7 +151,7 @@ jobs:
 
       - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
-          version: 2026.12.17
+          version: 2026.12.18
 
       - name: 依存関係をインストール
         run: bun install --frozen-lockfile
@@ -181,7 +181,7 @@ jobs:
 
       - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
-          version: 2026.12.17
+          version: 2026.12.18
 
       # checkout はマージコミットを取得するため、HEAD^1 との差分が Pull Request の変更になる。
       - id: detect
