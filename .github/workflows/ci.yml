@@ -165,7 +165,7 @@ jobs:
       - name: ライセンス一覧を生成
         run: bun run generate:licenses
 
-  # Bun（mise.toml）と winapp CLI の版は MSIX の生成に影響するため、版が変わる Pull Request では Package も実行する。
+  # MSIX の生成に関わる変更（条件は scripts/package-trigger.ts）を含む Pull Request では、Package も実行する。
   # ラベルではなく差分で判定し、同じ CI 実行に含める。Global Automerge は存在するチェックしか
   # 見ないので、別の契機で起動すると、起動しそこねた更新がそのまま取り込まれる。
   changes:
@@ -179,21 +179,13 @@ jobs:
         with:
           fetch-depth: 2
 
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        with:
+          version: 2026.12.17
+
       # checkout はマージコミットを取得するため、HEAD^1 との差分が Pull Request の変更になる。
       - id: detect
-        shell: bash
-        run: |
-          set -euo pipefail
-          winapp() { git show "$1:package.json" | jq -er '.devDependencies["@microsoft/winappcli"]'; }
-          changed=$(git diff --name-only HEAD^1 HEAD)
-          before=$(winapp HEAD^1)
-          after=$(winapp HEAD)
-          if grep -qxF mise.toml <<<"$changed" || [ "$before" != "$after" ]; then
-            package=true
-          else
-            package=false
-          fi
-          echo "package=$package" | tee -a "$GITHUB_OUTPUT"
+        run: bun run scripts/package-trigger.ts HEAD^1 HEAD
 
   package:
     needs: changes
@@ -209,7 +201,7 @@ jobs:
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - name: 版が変わる場合は MSIX と WACK の成功を要求する
+      - name: 必要な場合は MSIX と WACK の成功を要求する
         shell: bash
         env:
           CHANGES: ${{ needs.changes.result }}
