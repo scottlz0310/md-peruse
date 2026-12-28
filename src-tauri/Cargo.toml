@@ -86,6 +86,9 @@ muda = "0.22.0"
 
 [profile.release]
 codegen-units = 1
+# Store のクラッシュ分析で、関数名と行番号を読めるようにする（design-decisions.md 13.7、#272）。
+# 情報は PDB に入り、実行ファイルの大きさは、ほとんど変わらない。
+debug = "line-tables-only"
 lto = true
 opt-level = "s"
 panic = "abort"
