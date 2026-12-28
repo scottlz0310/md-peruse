@@ -18,7 +18,7 @@
     検査する実行ファイル。
 
 .PARAMETER PdbPath
-    実行ファイルと対になる PDB。
+    実行ファイルと対になる PDB。ファイル名は問わない。
 
 .EXAMPLE
     ./scripts/check-symbols.ps1 -ExePath src-tauri/target/release/md-peruse.exe -PdbPath src-tauri/target/release/md_peruse.pdb
@@ -165,12 +165,33 @@ public static class PdbReader
 }
 '@
 
-Write-Host "==> シンボルの検査: $(Split-Path $pdb -Leaf)"
-$summary = [PdbReader]::Read($exe, (Split-Path $pdb), $ownPrefix)
+# 実行ファイルが記録している PDB のファイル名（ビルドした場所の絶対パスから、名前だけを取り出す）。
+function Get-RecordedPdbName([string]$Path) {
+    $stream = [System.IO.File]::OpenRead($Path)
+    try {
+        $reader = [System.Reflection.PortableExecutable.PEReader]::new($stream)
+        $entry = $reader.ReadDebugDirectory() | Where-Object Type -EQ 'CodeView' | Select-Object -First 1
+        if (-not $entry) { throw "実行ファイルに、PDB の情報がありません: $Path" }
+        return Split-Path $reader.ReadCodeViewDebugDirectoryData($entry).Path -Leaf
+    }
+    finally { $stream.Dispose() }
+}
 
-# 実行ファイルには、ビルドした場所の PDB の絶対パスも埋め込まれている。dbghelp がそちらを読むと、
-# 渡した PDB を検査したことにならない。
-if ($summary.LoadedPdb -ne $pdb) {
+Write-Host "==> シンボルの検査: $(Split-Path $pdb -Leaf)"
+# dbghelp は、実行ファイルが記録した名前で PDB を探す。名前を変えた PDB も検査できるよう、その名前で写す。
+$staging = Join-Path ([System.IO.Path]::GetTempPath()) "md-peruse-check-symbols-$([guid]::NewGuid())"
+$stagedPdb = Join-Path $staging (Get-RecordedPdbName $exe)
+try {
+    New-Item -ItemType Directory -Path $staging -Force | Out-Null
+    Copy-Item -LiteralPath $pdb -Destination $stagedPdb
+    $summary = [PdbReader]::Read($exe, $staging, $ownPrefix)
+}
+finally {
+    if (Test-Path $staging) { Remove-Item $staging -Recurse -Force }
+}
+
+# dbghelp は、ビルドした場所に残っている PDB も探す。そちらを読むと、渡した PDB を検査したことにならない。
+if ($summary.LoadedPdb -ne $stagedPdb) {
     throw "指定した PDB を、実行ファイルと対のものとして読めませんでした。指定: $pdb、読み込み: $($summary.LoadedPdb ? $summary.LoadedPdb : 'なし')"
 }
 if ($summary.OwnFunctions.Count -eq 0) {
