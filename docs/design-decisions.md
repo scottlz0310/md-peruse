@@ -100,7 +100,9 @@ Read-onlyはユーザーのMarkdownと関連リソースを書き換えないこ
 
 Bunのバージョンは `mise.toml` で固定する。`package.json` の `packageManager` はBunの更新元にならない（CorepackがBunを扱わないため）。CIは `jdx/mise-action` が同じ `mise.toml` を読んでBunを入れる。ツールの版を `mise.toml` に集約するユーザー標準に合わせ、以前の `.bun-version` から移した。
 
-そのうえで、`mise` マネージャの `bun` は、共有プリセット（`package-managers/bun`）の `Bun runtime` グループが他の依存から切り出す。ローカルの `renovate.json` では再指定しない（以前は、共有側の別のプリセットのグループ化が後勝ちしたため再指定していたが、そのプリセットは共有側から無くなった）。切り出す理由は、Bunの更新が `bun install`、テスト、ビルド、MSIX生成のすべてに影響する一方、required status check（`Frontend` / `Rust` / `Coverage`）にはMSIX生成とWACKが含まれないためである。そこで、`mise.toml` か `package.json` の `@microsoft/winappcli` の版が変わるPull Requestでは、CI（`ci.yml`）が `Package` を呼び出してMSIXの生成とWACKを実行し、失敗した更新はGlobal Automergeが取り込まない（下記「レビューの適用範囲」）。Global Automergeは存在するチェックしか見ないため、ラベルを契機に別のワークフローを起動する方式は、起動しそこねた更新を通してしまう。差分で判定して同じCI実行に含め、判定に失敗した場合はCIを失敗させる。ただし呼び出すジョブのチェックは判定の完了後に登録されるため、判定と呼び出しの両方の結果を検査する `MSIX ゲート` ジョブをrequired status checkにする。版が変わる場合は `Package` の成功を、変わらない場合はskipだけを許可する。Global AutomergeにはRenovateの `automerge: false` が効かないため、この指定は使わない。この事情はmd-peruse固有（MSIXの同梱）のため、共有プリセットへは入れない。
+そのうえで、`mise` マネージャの `bun` は、共有プリセット（`package-managers/bun`）の `Bun runtime` グループが他の依存から切り出す。ローカルの `renovate.json` では再指定しない（以前は、共有側の別のプリセットのグループ化が後勝ちしたため再指定していたが、そのプリセットは共有側から無くなった）。切り出す理由は、Bunの更新が `bun install`、テスト、ビルド、MSIX生成のすべてに影響する一方、required status check（`Frontend` / `Rust` / `Coverage`）にはMSIX生成とWACKが含まれないためである。そこで、MSIXの生成に関わる変更を含むPull Requestでは、CI（`ci.yml`）が `Package` を呼び出してMSIXの生成とWACKを実行し、失敗した更新はGlobal Automergeが取り込まない（下記「レビューの適用範囲」）。Global Automergeは存在するチェックしか見ないため、ラベルを契機に別のワークフローを起動する方式は、起動しそこねた更新を通してしまう。差分で判定して同じCI実行に含め、判定に失敗した場合はCIを失敗させる。ただし呼び出すジョブのチェックは判定の完了後に登録されるため、判定と呼び出しの両方の結果を検査する `MSIX ゲート` ジョブをrequired status checkにする。必要な場合は `Package` の成功を、不要な場合はskipだけを許可する。Global AutomergeにはRenovateの `automerge: false` が効かないため、この指定は使わない。この事情はmd-peruse固有（MSIXの同梱）のため、共有プリセットへは入れない。
+
+`Package` を動かす条件の正本は `scripts/package-trigger.ts` である。版の更新（`mise.toml` と `package.json` の `@microsoft/winappcli`）のほか、梱包のスクリプト、`packaging/`、梱包に使う画像（`assets/wide-logo.png` と `src-tauri/icons/`）、`package.yml`、`src-tauri/Cargo.toml` の `[profile.release]`、`src-tauri/tauri.conf.json` の `beforeBuildCommand` の変更を対象にする。これらを壊しても `Frontend` や `Rust` では検出できず、リリースのときに初めて失敗するためである。`Package` は1回に6〜7分かかるため、依存やアプリの版の更新で頻繁に変わる `package.json`、`Cargo.toml`、`tauri.conf.json` は、ファイル全体ではなく、該当する値だけを比べる。
 
 ### 4.5 パッケージングと配布: MSIX + Microsoft Store（winapp CLI）
 
@@ -189,7 +191,7 @@ Rustのeditionは2024を採用する。新規プロジェクトであり、既�
 
 | 設定 | 値 | 理由 |
 | --- | --- | --- |
-| required status check | `Frontend`、`Rust`、`Coverage`、`Licenses`、`MSIX ゲート` | CIを通過していない変更を `main` へ入れない。カバレッジのアップロード失敗、ライセンス条文を取得できない依存の混入、版の更新によるMSIX生成とWACKの破壊も検出する |
+| required status check | `Frontend`、`Rust`、`Coverage`、`Licenses`、`MSIX ゲート` | CIを通過していない変更を `main` へ入れない。カバレッジのアップロード失敗、ライセンス条文を取得できない依存の混入、MSIX生成とWACKの破壊（4.4）も検出する |
 | `strict`（マージ前に最新化を要求） | 無効 | Renovateが複数のPull Requestを同時に開くため、有効にすると相互に古くなり続けてマージが進まない。CIは `main` へのpushでも実行するため、結合後の検証は担保される |
 | 必須の承認レビュー | 設定しない | GitHubでは自分のPull Requestを自分でapproveできず、thread-owlはformal reviewではなくVerdictコメントでレビュー結果を返すため、要求すると恒久的にマージ不能になる。レビューの担保は運用規約（thread-owlのVerdictコメントとreviewed-side cycle）で行う。適用範囲は下記「レビューの適用範囲」を参照する |
 | 会話の解決を必須 | 有効 | 未解決のレビュースレッドを残したままマージできないようにする |

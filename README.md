@@ -188,9 +188,9 @@ Windows以外の生成物（`src-tauri/icons/android`、`ios`、`icon.icns`）�
 | `Rust`        | `windows-latest` | `cargo fmt --check`、`cargo clippy`、`cargo llvm-cov`（lcovをartifactへ保存）                                                   |
 | `Coverage`    | `ubuntu-latest`  | Rustのlcovをダウンロードし、Codecovへアップロードする                                                                           |
 | `Licenses`    | `ubuntu-latest`  | ライセンス一覧を生成し、条文を取得できないパッケージと、許容リストにないライセンスの依存がないことを検査する                    |
-| `MSIX ゲート` | `ubuntu-latest`  | Bun か winapp CLI の版が変わる Pull Request で、MSIX の生成と WACK の成功を要求する                                             |
+| `MSIX ゲート` | `ubuntu-latest`  | MSIX の生成に関わる変更を含む Pull Request で、`Package` の成功を要求する                                                       |
 
-`.github/workflows/package.yml`（`Package`）は、版が変わる Pull Request を除き必須CIではない。手動起動のほか、リリースの流れ（`release.yml`）と、Bun か winapp CLI の版が変わる Pull Request（`ci.yml`）から呼び出し、`windows-latest` 上に x64 版のMSIXを生成し、WACKを実行して、MSIX、SHA-256、WACKの報告書を artifact（`md-peruse-msix-x64`）へ保存する。署名は開発用の自己署名で、Store配布には使えない。
+`.github/workflows/package.yml`（`Package`）は、MSIX の生成に関わる変更を含む Pull Request を除き必須CIではない。手動起動のほか、リリースの流れ（`release.yml`）と、その Pull Request（`ci.yml`。条件は `scripts/package-trigger.ts`）から呼び出し、`windows-latest` 上に x64 版のMSIXを生成し、WACKを実行して、MSIX、SHA-256、WACKの報告書を artifact（`md-peruse-msix-x64`）へ保存する。署名は開発用の自己署名で、Store配布には使えない。
 
 依存関係は `bun install --frozen-lockfile` で導入し、`bun.lock` と不整合があれば失敗させる。Rustのツールチェーンは `rust-toolchain.toml` の指定をrustupが解決する。
 
